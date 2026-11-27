@@ -5,8 +5,19 @@ let ac: AudioContext | null = null;
 const KEY = 'dichua:sound';
 
 export const soundOn = () => localStorage.getItem(KEY) !== 'off';
+const soundListeners = new Set<(on: boolean) => void>();
+export function onSoundChange(cb: (on: boolean) => void): () => void {
+  soundListeners.add(cb);
+  return () => soundListeners.delete(cb);
+}
 export function setSound(on: boolean): void {
   localStorage.setItem(KEY, on ? 'on' : 'off');
+  soundListeners.forEach((l) => l(on));
+}
+
+/** AudioContext dùng chung (tạo khi có thao tác đầu tiên của người dùng). */
+export function audioCtx(): AudioContext | null {
+  return ctx();
 }
 
 function ctx(): AudioContext | null {
@@ -17,12 +28,12 @@ function ctx(): AudioContext | null {
 }
 
 /** Tiếng chuông đồng: tổng các hoạ âm lệch (inharmonic) tắt dần. */
-export function bell(base = 98, length = 7): void {
+export function bell(base = 98, length = 7, at?: number, volume = 0.55): void {
   const a = ctx();
   if (!a) return;
-  const t0 = a.currentTime;
+  const t0 = at ?? a.currentTime;
   const out = a.createGain();
-  out.gain.value = 0.55;
+  out.gain.value = volume;
   out.connect(a.destination);
   const partials: [number, number, number][] = [
     [0.5, 0.5, 1.0], [1, 1.0, 0.85], [1.183, 0.6, 0.6], [1.506, 0.5, 0.5], [2.0, 0.35, 0.4], [2.514, 0.25, 0.3], [3.011, 0.2, 0.2], [4.166, 0.12, 0.15],
@@ -45,16 +56,16 @@ export function bell(base = 98, length = 7): void {
 }
 
 /** Tiếng mõ gỗ. */
-export function woodfish(): void {
+export function woodfish(at?: number, volume = 0.5): void {
   const a = ctx();
   if (!a) return;
-  const t0 = a.currentTime;
+  const t0 = at ?? a.currentTime;
   const o = a.createOscillator();
   const g = a.createGain();
   o.type = 'triangle';
   o.frequency.setValueAtTime(820, t0);
   o.frequency.exponentialRampToValueAtTime(520, t0 + 0.08);
-  g.gain.setValueAtTime(0.5, t0);
+  g.gain.setValueAtTime(volume, t0);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
   o.connect(g).connect(a.destination);
   o.start(t0);

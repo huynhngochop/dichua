@@ -9,19 +9,35 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 - `npm run build` — typecheck + build
 - `npm run size` — kiểm ngân sách dung lượng (chạy sau build; CI fail nếu vượt)
 - `node scripts/gen-demo.mjs` — sinh lại `src/data/demo.ts` sau khi sửa `supabase/seed.sql`
+- `node --experimental-strip-types scripts/gen-shop-seed.mjs` — sinh lại `supabase/seed_shop.sql` sau khi sửa `src/data/catalog.ts`
+- CI job `database` chạy migration + seed + `supabase/tests/rpc_test.sql` trên Postgres thật
 
 ## Hiệu năng là bắt buộc (áp dụng cho mọi thay đổi)
 
 - Không thêm dependency khi vài chục dòng code tự viết là đủ. Thêm dep phải qua `npm run size`.
-- Không file ảnh / model / âm thanh: texture vẽ bằng canvas (`Kit`), âm thanh tổng hợp WebAudio (`lib/audio.ts`), kiến trúc dựng thủ tục.
+- Không file ảnh / model / âm thanh: texture vẽ bằng canvas (`Kit`), âm thanh & nhạc thiền tổng hợp WebAudio (`lib/audio.ts`, `lib/music.ts`), kiến trúc dựng thủ tục.
+  Ngoại lệ duy nhất: model người `.glb` tuỳ chọn (`VITE_AVATAR_*_GLB`) — phải nén, ≤ 2 MB/file, GLTFLoader chỉ tải khi có cấu hình.
 - Chỉ import đúng thứ cần: `three/addons/...` theo từng file, không import cả thư mục.
 - Mesh tĩnh phải đi qua `optimizeStatic()` (gộp theo vật liệu). Mesh động gắn `userData.dynamic = true`.
 - Vật liệu lấy từ `Kit` (cache dùng chung), không `new MeshStandardMaterial` rải rác.
-- Vật thể lặp lại (cây, đệm, cờ, đá) dùng `InstancedMesh`.
+- Vật thể lặp lại (cây, đệm, cờ, đá, **người**) dùng `InstancedMesh`. Người: mỗi bộ phận cơ thể 1 InstancedMesh cho cả đám đông (`three/people.ts`).
 - Có 2 mức chất lượng (`detectQuality`): bản `low` không bóng đổ, DPR ≤ 1.25, ít cây, ≤ 1 point light.
 - Mọi trang 3D phải trả về cleanup gọi `scene.dispose()` + `engine.dispose()` (giải phóng GPU).
 - Trang được lazy-load theo route; trang đăng nhập / chọn tông không tải three.js.
 - Bản release bỏ `console`/`debugger` (cấu hình trong `vite.config.ts`).
+
+## Người đi lại (không va chạm, không đè đồ vật)
+
+- Mọi đồ vật đặt trong cảnh chùa PHẢI khai báo vật cản qua `ctx.nav` (`circle` / `rect` / `ellipse`); nền cao khai báo `floorRect` + bậc thềm `ramp`.
+  Thiếu khai báo ⇒ người sẽ đi xuyên đồ vật. Bản đồ thu nhỏ không có `ctx.nav` (dùng `?.`).
+- Chỗ đứng / ngồi / lễ khai báo bằng `ctx.nav.spot(...)`; bước lên đồ vật (bồ đoàn) dùng `snap`.
+- Logic di chuyển ở `src/sim/` (thuần TS, có test): A* trên `NavGrid`, tránh nhau + ràng buộc cứng không chồng người, giữ chỗ không trùng.
+
+## Tiền ảo Liên Hoa
+
+- Mọi thay đổi số dư / túi đồ chỉ qua RPC (`claim_daily`, `buy_item`, `use_item`, `donate`, `save_avatar`) — bảng ví không có policy ghi.
+- Vật phẩm: sửa `src/data/catalog.ts` rồi sinh lại `seed_shop.sql` (test kiểm tra khớp nhau).
+- Nội dung tụng kinh (`src/data/rituals.ts`) chỉ dùng kinh văn cổ / chân ngôn; không chép bản dịch hiện đại có bản quyền.
 
 ## Mở rộng
 

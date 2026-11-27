@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Kit } from './kit';
 import type { Rng } from '../lib/rng';
 import type { ResolvedStyle } from './styles';
+import type { NavRecorder } from '../sim/navrec';
 
 export type Updater = (t: number, dt: number) => void;
 export type Lod = 'high' | 'low';
@@ -15,6 +16,8 @@ export interface BuildCtx {
   updaters: Updater[];
   /** Ngân sách đèn điểm (point light) — giữ thấp cho máy yếu. */
   lightBudget: number;
+  /** Ghi vật cản / mặt sàn cho người đi lại (bỏ trống ở bản đồ thu nhỏ). */
+  nav?: NavRecorder;
 }
 
 /** Tạo mesh, đặt vị trí, gắn vào cha. Mesh tĩnh sẽ được gộp ở bước optimize. */

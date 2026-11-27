@@ -3,7 +3,7 @@ import { getUser } from './auth';
 import { DEMO_SECTS, DEMO_TEMPLES } from '../data/demo';
 import type { OfferingKind, Prayer, Sect, Temple } from '../types';
 
-const TEMPLE_COLS = 'id,sect_id,slug,name,province,description,size,map_x,map_y,style_overrides,visit_count';
+const TEMPLE_COLS = 'id,sect_id,slug,name,province,description,size,map_x,map_y,style_overrides,visit_count,donation_total';
 
 // Cache trong phiên: tông và danh sách chùa ít thay đổi ⇒ không gọi lại mạng khi chuyển trang
 const cache = new Map<string, Promise<unknown>>();
@@ -154,22 +154,62 @@ export async function templeStats(templeId: string): Promise<{ visits: number; i
   return r ? { visits: Number(r.visits), incense_today: Number(r.incense_today), offerings_today: Number(r.offerings_today) } : null;
 }
 
-// ───── Realtime: số người đang viếng + lễ vật / lời nguyện của người khác ─────
+// ───── Realtime: người đang viếng (nhân vật + vị trí), lễ vật, lời nguyện, phước sương ─────
+
+export interface PeerState {
+  x: number;
+  z: number;
+  yaw: number;
+  pose: string;
+}
 
 export interface LiveHandlers {
   onPresence(count: number): void;
   onOffering(kind: OfferingKind, mine: boolean): void;
   onPrayer(p: Prayer): void;
+  onDonation?(amount: number, mine: boolean): void;
+  /** Người chơi khác vào / đổi nhân vật. */
+  onPeer?(id: string, name: string, avatar: unknown): void;
+  onPeerLeave?(id: string): void;
+  onPeerMove?(id: string, s: PeerState): void;
 }
 
-export function joinTemple(templeId: string, h: LiveHandlers): () => void {
+export interface LiveRoom {
+  leave(): void;
+  /** Gửi vị trí của mình (tự giới hạn ~4 lần/giây). */
+  move(s: PeerState): void;
+  setAvatar(avatar: unknown): void;
+}
+
+export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = null): LiveRoom {
   if (isDemo) {
     h.onPresence(1);
-    return () => {};
+    return { leave: () => {}, move: () => {}, setAvatar: () => {} };
   }
   const me = getUser();
-  const ch = supabase!.channel('temple:' + templeId, { config: { presence: { key: me?.id ?? crypto.randomUUID() } } });
-  ch.on('presence', { event: 'sync' }, () => h.onPresence(Object.keys(ch.presenceState()).length))
+  const myKey = me?.id ?? crypto.randomUUID();
+  let look = avatar;
+  const ch = supabase!.channel('temple:' + templeId, { config: { presence: { key: myKey }, broadcast: { self: false } } });
+  const known = new Set<string>();
+  ch.on('presence', { event: 'sync' }, () => {
+    const state = ch.presenceState() as Record<string, { name?: string; avatar?: unknown }[]>;
+    h.onPresence(Object.keys(state).length);
+    const now = new Set<string>();
+    for (const [id, metas] of Object.entries(state)) {
+      if (id === myKey) continue;
+      now.add(id);
+      const m = metas[metas.length - 1] ?? {};
+      h.onPeer?.(id, String(m.name ?? 'Phật tử').slice(0, 40), m.avatar);
+    }
+    for (const id of known) if (!now.has(id)) h.onPeerLeave?.(id);
+    known.clear();
+    now.forEach((id) => known.add(id));
+  })
+    .on('broadcast', { event: 'move' }, ({ payload }: { payload: unknown }) => {
+      const p = payload as { id?: string } & Partial<PeerState>;
+      if (!p.id || p.id === myKey || typeof p.x !== 'number' || typeof p.z !== 'number') return;
+      h.onPeerMove?.(p.id, { x: p.x, z: p.z, yaw: Number(p.yaw) || 0, pose: String(p.pose ?? 'idle') });
+    })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'offerings', filter: `temple_id=eq.${templeId}` }, (p) => {
       const row = p.new as { kind: OfferingKind; user_id: string };
       h.onOffering(row.kind, row.user_id === me?.id);
@@ -178,8 +218,38 @@ export function joinTemple(templeId: string, h: LiveHandlers): () => void {
       const row = p.new as Prayer & { is_public: boolean; user_id: string };
       if (row.is_public && row.user_id !== me?.id) h.onPrayer(row);
     })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'donations', filter: `temple_id=eq.${templeId}` }, (p) => {
+      const row = p.new as { amount: number; user_id: string };
+      h.onDonation?.(row.amount, row.user_id === me?.id);
+    })
     .subscribe((status) => {
-      if (status === 'SUBSCRIBED') void ch.track({ at: Date.now() });
+      if (status === 'SUBSCRIBED') void ch.track({ name: me?.name ?? 'Phật tử', avatar: look });
     });
-  return () => void supabase!.removeChannel(ch);
+
+  let last = 0;
+  let pending: PeerState | null = null;
+  let timer = 0;
+  const flush = () => {
+    timer = 0;
+    if (!pending) return;
+    last = performance.now();
+    void ch.send({ type: 'broadcast', event: 'move', payload: { id: myKey, ...pending } });
+    pending = null;
+  };
+  return {
+    leave: () => {
+      clearTimeout(timer);
+      void supabase!.removeChannel(ch);
+    },
+    move: (st) => {
+      pending = { x: +st.x.toFixed(2), z: +st.z.toFixed(2), yaw: +st.yaw.toFixed(2), pose: st.pose };
+      const wait = 250 - (performance.now() - last);
+      if (wait <= 0) flush();
+      else if (!timer) timer = window.setTimeout(flush, wait);
+    },
+    setAvatar: (a) => {
+      look = a;
+      void ch.track({ name: me?.name ?? 'Phật tử', avatar: a });
+    },
+  };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRng, fbm, hashString, makeNoise2D } from '../src/lib/rng.ts';
 import { resolveStyle, STYLES } from '../src/three/styles.ts';
 
@@ -70,7 +70,8 @@ test('demo data khớp seed.sql (cùng tập chùa, toạ độ hợp lệ)', ()
 });
 
 test('migration: mọi bảng public đều bật RLS', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/20261127000000_init.sql', import.meta.url), 'utf8');
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const sql = readdirSync(dir).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n');
   const tables = [...sql.matchAll(/create table public\.(\w+)/g)].map((m) => m[1]);
   for (const t of tables) assert.match(sql, new RegExp(`alter table public\\.${t}\\s+enable row level security`), `bảng ${t} chưa bật RLS`);
 });

@@ -21,6 +21,8 @@ export interface Temple {
   map_y: number;
   style_overrides: StyleOverrides | null;
   visit_count: number;
+  /** Tổng điểm phước sương (có sau migration shop_wallet). */
+  donation_total?: number;
 }
 
 export type OfferingKind = 'incense' | 'flower' | 'fruit' | 'lamp' | 'bell';

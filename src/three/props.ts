@@ -180,18 +180,30 @@ export function addDrum(parent: THREE.Object3D, ctx: BuildCtx, x: number, y: num
 }
 
 /** Bồ đoàn (đệm ngồi) — instanced: hàng trăm cái vẫn 1 draw call. */
-export function addCushions(parent: THREE.Object3D, ctx: BuildCtx, cols: number, rows: number, x: number, z: number, dx: number, dz: number, y = 0): void {
-  const im = new THREE.InstancedMesh(ctx.kit.track(cyl(0.32, 0.36, 0.16, 14)), ctx.kit.std(0xd8a21e, { rough: 0.9 }), cols * rows);
+export function addCushions(parent: THREE.Object3D, ctx: BuildCtx, spots: [number, number][], y = 0): void {
+  if (!spots.length) return;
+  const im = new THREE.InstancedMesh(ctx.kit.track(cyl(0.32, 0.36, 0.16, 14)), ctx.kit.std(0xd8a21e, { rough: 0.9 }), spots.length);
   const m = new THREE.Matrix4();
-  let i = 0;
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) {
-      m.makeTranslation(x + (c - (cols - 1) / 2) * dx, y + 0.08, z + r * dz);
-      im.setMatrixAt(i++, m);
-    }
+  spots.forEach(([x, z], i) => {
+    m.makeTranslation(x, y + 0.08, z);
+    im.setMatrixAt(i, m);
+  });
   im.receiveShadow = true;
   im.userData.dynamic = true;
   parent.add(im);
+}
+
+/** Thùng phước sương bằng gỗ sơn đỏ, chữ vàng. Trả về vị trí khe bỏ tiền (toạ độ của parent). */
+export function addDonationBox(parent: THREE.Object3D, ctx: BuildCtx, x: number, y: number, z: number): THREE.Vector3 {
+  const g = group(parent, x, y, z);
+  const wood = ctx.kit.std(0x7a1610, { rough: 0.5, map: ctx.lod === 'low' ? undefined : 'wood' });
+  const gold = ctx.kit.gold(ctx.style.palette.gold, 0.35);
+  mesh(g, box(0.8, 0.9, 0.6), wood, 0, 0.45, 0);
+  mesh(g, box(0.86, 0.06, 0.66), gold, 0, 0.92, 0);
+  mesh(g, box(0.86, 0.06, 0.66), gold, 0, 0.03, 0);
+  mesh(g, box(0.32, 0.03, 0.05), ctx.kit.std(0x111111), 0, 0.96, 0, { shadow: false });
+  mesh(g, new THREE.PlaneGeometry(0.62, 0.42), ctx.kit.textPlaque('PHƯỚC SƯƠNG', '#f4d27a', '#7a1610', 512, 320), 0, 0.5, 0.305, { shadow: false });
+  return new THREE.Vector3(x, y + 0.97, z);
 }
 
 // ───────────────────────── Đèn ─────────────────────────

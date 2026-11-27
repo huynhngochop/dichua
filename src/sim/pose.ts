@@ -1,0 +1,118 @@
+import type { Pose } from './agents';
+
+/**
+ * Góc khớp (radian) cho từng tư thế. Quy ước (nhân vật nhìn về +z):
+ * - pitch dương ở đùi/cánh tay = vung ra SAU; âm = ra trước.
+ * - pitch dương ở gối = gập gối; âm ở khuỷu = gập khuỷu đưa cẳng tay lên.
+ * - pitch dương ở thân/đầu = cúi về trước.
+ * - roll (z) dương ở tay trái (+x) = dang ra ngoài.
+ */
+export interface Joints {
+  /** Độ cao hông so với chân (m) ở người cao 1.7m. */
+  hipY: number;
+  spine: number;
+  head: number;
+  thighL: number;
+  thighR: number;
+  thighRollL: number;
+  thighRollR: number;
+  kneeL: number;
+  kneeR: number;
+  armL: number;
+  armR: number;
+  armRollL: number;
+  armRollR: number;
+  elbowL: number;
+  elbowR: number;
+  /** Tỉ lệ chiều dài áo phủ (co lại khi ngồi/quỳ để không xuyên sàn). */
+  robeScale: number;
+}
+
+const NEUTRAL: Joints = {
+  hipY: 0.95, spine: 0, head: 0, thighL: 0, thighR: 0, thighRollL: 0, thighRollR: 0, kneeL: 0.04, kneeR: 0.04,
+  armL: 0.04, armR: 0.04, armRollL: 0.08, armRollR: 0.08, elbowL: -0.15, elbowR: -0.15, robeScale: 1,
+};
+
+const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+/** Nhịp lạy: 0 = đứng thẳng, 1 = cúi hẳn. Mỗi lạy ~3.2 giây. */
+export const bowCycle = (t: number, period = 3.2) => {
+  const p = (t % period) / period;
+  return p < 0.3 ? 0 : p < 0.55 ? ease((p - 0.3) / 0.25) : p < 0.7 ? 1 : ease(1 - (p - 0.7) / 0.25);
+};
+
+export function poseJoints(pose: Pose, phase: number, poseT: number, t: number): Joints {
+  const j: Joints = { ...NEUTRAL };
+  const breath = Math.sin(t * 1.7) * 0.015;
+  switch (pose) {
+    case 'walk': {
+      const th = phase * Math.PI; // 1 bước = π
+      const s = Math.sin(th);
+      const c = Math.cos(th);
+      j.thighL = -0.42 * s;
+      j.thighR = 0.42 * s;
+      j.kneeL = 0.08 + 0.65 * Math.max(0, c); // gập gối khi chân đang vung lên trước
+      j.kneeR = 0.08 + 0.65 * Math.max(0, -c);
+      j.armL = 0.32 * s;
+      j.armR = -0.32 * s;
+      j.elbowL = j.elbowR = -0.28;
+      j.hipY = 0.95 + 0.022 * Math.cos(th * 2);
+      j.spine = 0.04;
+      break;
+    }
+    case 'idle':
+      j.spine = breath;
+      j.armL = j.armR = 0.04 + breath;
+      break;
+    case 'bow': {
+      // Đứng chắp tay trước ngực, cúi vái
+      const b = bowCycle(poseT);
+      j.armL = j.armR = -0.75;
+      j.armRollL = j.armRollR = -0.42;
+      j.elbowL = j.elbowR = -1.75;
+      j.spine = 0.08 + b * 0.55;
+      j.head = 0.12 + b * 0.25;
+      j.thighL = j.thighR = -b * 0.1;
+      break;
+    }
+    case 'offer': {
+      // Hai tay nâng nén hương ngang trán, khẽ cúi
+      const b = Math.max(0, Math.sin(poseT * 2)) * 0.3;
+      j.armL = j.armR = -1.25;
+      j.armRollL = j.armRollR = -0.35;
+      j.elbowL = j.elbowR = -1.0;
+      j.spine = 0.05 + b * 0.5;
+      j.head = 0.1 + b * 0.3;
+      break;
+    }
+    case 'kneel': {
+      // Quỳ, chắp tay rồi cúi lạy sát đất
+      const b = bowCycle(poseT, 4.2);
+      j.hipY = 0.53 - b * 0.12;
+      j.thighL = j.thighR = -0.05 - b * 0.35;
+      j.kneeL = j.kneeR = Math.PI / 2 + b * 0.35;
+      j.spine = 0.1 + b * 1.15;
+      j.head = 0.1 + b * 0.3;
+      j.armL = j.armR = -0.7 - b * 0.85;
+      j.armRollL = j.armRollR = -0.35 + b * 0.25;
+      j.elbowL = j.elbowR = -1.6 + b * 1.4;
+      j.robeScale = 0.5;
+      break;
+    }
+    case 'sit': {
+      // Ngồi thiền kiết già trên bồ đoàn, hai tay đặt trong lòng
+      j.hipY = 0.2;
+      j.thighL = j.thighR = -1.45;
+      j.thighRollL = 0.75;
+      j.thighRollR = -0.75;
+      j.kneeL = j.kneeR = 2.35;
+      j.spine = breath * 0.5;
+      j.head = 0.12;
+      j.armL = j.armR = -0.38;
+      j.armRollL = j.armRollR = -0.12;
+      j.elbowL = j.elbowR = -1.15;
+      j.robeScale = 0.32;
+      break;
+    }
+  }
+  return j;
+}

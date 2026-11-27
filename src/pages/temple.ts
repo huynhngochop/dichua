@@ -1,9 +1,15 @@
 import { addPrayer, getPrayers, getTemple, joinTemple, offer, recordVisit, templeStats } from '../lib/api';
-import { bell, chime, woodfish } from '../lib/audio';
+import { bell, chime, onSoundChange, soundOn, woodfish } from '../lib/audio';
 import { getUser } from '../lib/auth';
+import { claimDaily, donate, getAvatar, getInventory, onBalance, useItem, type Inventory } from '../lib/shop';
+import { MeditationMusic } from '../lib/music';
+import { ChantPlayer } from '../lib/chant';
 import { fmt, h, icon, toast } from '../ui/dom';
+import { openModal, swatch } from '../ui/modal';
+import { chantPanel, openAvatar, openDonate, openShop } from '../ui/panels';
 import { navigate, type Page } from '../router';
 import { SIZE_LABEL, type OfferingKind, type Prayer } from '../types';
+import { CATALOG, type ItemCategory } from '../data/catalog';
 import { createStage, nextFrame } from './stage';
 import type { ViewName } from '../three/templeScene';
 
@@ -27,16 +33,19 @@ const temple: Page = async (el, { slug }) => {
   document.title = `${t.name} · Đi Chùa`;
   const s = await createStage(el, `Đang mở cổng ${t.name}…`);
   if (!s) return;
+  const avatar = await getAvatar().catch(() => null);
   await nextFrame();
   const { createTempleScene } = await import('../three/templeScene');
-  const scene = createTempleScene(s.engine, { ...t, style: sect.style }, 'gate');
+  const scene = createTempleScene(s.engine, { ...t, style: sect.style }, 'gate', { player: avatar });
   s.engine.start();
   s.ready();
+  let myLook = avatar;
 
   // ── Thông tin chùa
   const visitsEl = h('span', null, fmt(t.visit_count));
   const onlineEl = h('span', null, '1');
   const incenseEl = h('span', null, '–');
+  const donateEl = h('span', null, fmt(t.donation_total ?? 0));
   s.hud.append(
     h('div', { class: 'panel info' },
       h('a', { class: 'link-back', href: `#/tong/${sect.id}` }, icon('back'), ` Bản đồ ${sect.name}`),
@@ -45,22 +54,68 @@ const temple: Page = async (el, { slug }) => {
       h('div', { class: 'chips' },
         h('span', { class: 'chip', title: 'Đang viếng' }, icon('people'), onlineEl, ' đang viếng'),
         h('span', { class: 'chip', title: 'Tổng lượt viếng' }, icon('eye'), visitsEl, ' lượt'),
-        h('span', { class: 'chip', title: 'Nén hương hôm nay' }, icon('incense'), incenseEl, ' nén hôm nay'),
+        h('span', { class: 'chip', title: 'Nén hương hôm nay' }, icon('incense'), incenseEl, ' nén'),
+        h('span', { class: 'chip', title: 'Phước sương' }, icon('lotus'), donateEl, ' phước sương'),
       ),
     ),
   );
   recordVisit(t).then((n) => (visitsEl.textContent = fmt(n))).catch(() => {});
   templeStats(t.id).then((st) => st && (incenseEl.textContent = fmt(st.incense_today))).catch(() => {});
+  const bump = (e: HTMLElement, n = 1) => (e.textContent = fmt((parseInt(e.textContent!.replace(/\D/g, '')) || 0) + n));
 
-  // ── Chuyển góc nhìn
-  let view: ViewName = 'gate';
-  const viewBtns: Partial<Record<ViewName, HTMLButtonElement>> = {};
-  const go = async (v: ViewName) => {
-    view = v;
-    Object.entries(viewBtns).forEach(([k, b]) => b!.classList.toggle('on', k === v));
-    await scene.go(v);
+  // ── Ví Liên Hoa + nhạc thiền
+  let balance = 0;
+  let inv: Inventory = {};
+  const balEl = h('b', null, '…');
+  const music = new MeditationMusic();
+  const musicBtn = h('button', { class: 'chip chip--btn', title: 'Nhạc thiền' }, icon('sound'), ' Nhạc thiền');
+  const startMusic = () => {
+    if (!soundOn() || music.playing) return;
+    music.start(sect.style);
+    musicBtn.classList.add('on');
   };
-  const views: [ViewName, keyof typeof import('../ui/dom').ICONS, string][] = [
+  musicBtn.addEventListener('click', () => {
+    if (music.playing) {
+      music.stop();
+      musicBtn.classList.remove('on');
+    } else startMusic();
+  });
+  const offSound = onSoundChange((on) => {
+    if (!on) {
+      music.stop();
+      musicBtn.classList.remove('on');
+    }
+  });
+  const offBal = onBalance((b) => {
+    balance = b;
+    balEl.textContent = fmt(b);
+  });
+  s.hud.append(
+    h('div', { class: 'panel wallet' },
+      h('button', { class: 'chip chip--btn', title: 'Ví Liên Hoa', onclick: () => void openShop('beads', (i) => (inv = i)) }, icon('lotus'), ' ', balEl, ' Liên Hoa'),
+      musicBtn,
+    ),
+  );
+  claimDaily()
+    .then((w) => w.gift > 0 && toast(`Bạn nhận ${fmt(w.gift)} điểm Liên Hoa hôm nay.`))
+    .catch(() => (balEl.textContent = '0'));
+  getInventory().then((i) => (inv = i)).catch(() => {});
+  // Trình duyệt chỉ cho phát âm thanh sau thao tác đầu tiên ⇒ bật nhạc ở lần bấm đầu
+  const firstGesture = () => startMusic();
+  s.stage.addEventListener('pointerdown', firstGesture, { once: true });
+
+  // ── Góc nhìn
+  const viewBtns: Partial<Record<ViewName | 'walk', HTMLButtonElement>> = {};
+  const mark = (v: ViewName | 'walk') => {
+    Object.entries(viewBtns).forEach(([k, b]) => b!.classList.toggle('on', k === v));
+  };
+  const go = async (v: ViewName | 'walk') => {
+    mark(v);
+    if (v === 'walk') await scene.follow();
+    else await scene.go(v);
+  };
+  const views: [ViewName | 'walk', Parameters<typeof icon>[0], string][] = [
+    ['walk', 'people', 'Đi bộ'],
     ['gate', 'gate', 'Cổng'],
     ['court', 'court', 'Sân chùa'],
     ['garden', 'eye', 'Toàn cảnh'],
@@ -76,57 +131,185 @@ const temple: Page = async (el, { slug }) => {
     ),
   );
 
-  // ── Cúng dường
-  const needInside = async () => {
-    if (view !== 'inside') await go('inside');
-  };
-  const doOffer = async (kind: OfferingKind, effect: () => void, sound: () => void) => {
-    await needInside();
-    effect();
-    sound();
-    try {
-      await offer(t.id, kind);
-      if (kind === 'incense') incenseEl.textContent = fmt((parseInt(incenseEl.textContent!.replace(/\D/g, '')) || 0) + 1);
-    } catch (e) {
-      toast((e as Error).message || 'Chưa ghi nhận được, thử lại sau.', 'error');
+  // ── Đi lại: bấm mặt đất / phím WASD, mũi tên
+  const canvas = s.engine.renderer.domElement;
+  let down = { x: 0, y: 0 };
+  const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
+  const onUp = (e: PointerEvent) => {
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+    const r = canvas.getBoundingClientRect();
+    if (scene.walkToScreen(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)) {
+      mark('walk');
+      standBtn.hidden = true;
     }
   };
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointerup', onUp);
+  const keys = new Set<string>();
+  const applyKeys = () => {
+    const f = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+    const r = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+    scene.setInput(f, r);
+    if (f || r) {
+      mark('walk');
+      standBtn.hidden = true;
+    }
+  };
+  const isTyping = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (isTyping(e)) return;
+    const k = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+      keys.add(k);
+      applyKeys();
+      e.preventDefault();
+    }
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    keys.delete(e.key.toLowerCase());
+    applyKeys();
+  };
+  addEventListener('keydown', onKeyDown);
+  addEventListener('keyup', onKeyUp);
+
+  // ── Hành động: nhân vật đi tới đúng chỗ rồi mới lễ
+  const standBtn = h('button', { class: 'btn btn--gold btn--sm stand', hidden: true, onclick: () => { scene.standUp(); standBtn.hidden = true; chant.stop(); } }, 'Đứng dậy');
+  s.hud.append(standBtn);
+  const arrive = async (act: Parameters<typeof scene.perform>[0], hold?: number) => {
+    mark('walk');
+    const ok = await scene.perform(act, { hold });
+    if (!ok) toast('Chỗ đó đang có người, mời bạn đợi giây lát rồi thử lại.');
+    else if (!hold) standBtn.hidden = false;
+    return ok;
+  };
+
+  const incense = async () => {
+    if (!(await arrive('offer', 9))) return;
+    scene.lightIncense();
+    woodfish();
+    offer(t.id, 'incense').then(() => bump(incenseEl)).catch((e) => toast(e.message, 'error'));
+  };
+  const useOffering = async (cat: Extract<ItemCategory, 'flower' | 'fruit' | 'lamp'>) => {
+    const mine = CATALOG.filter((i) => i.category === cat && (inv[i.id] ?? 0) > 0);
+    if (!mine.length) {
+      toast('Bạn chưa có vật phẩm này — mời thỉnh trong Cửa hàng.');
+      return void openShop(cat, (i) => (inv = i));
+    }
+    const pickOne = (id: string) => async () => {
+      m.close();
+      const it = CATALOG.find((i) => i.id === id)!;
+      if (!(await arrive('offer', 6))) return;
+      try {
+        inv = { ...inv, [id]: await useItem(id, t.id) };
+        if (cat === 'flower') scene.offerFlower(it.color);
+        else if (cat === 'fruit') scene.offerFruit(it.color);
+        else scene.lightLamp();
+        chime();
+      } catch (e) {
+        toast((e as Error).message, 'error');
+      }
+    };
+    const m = openModal('Chọn lễ vật', h('div', { class: 'stack' },
+      ...mine.map((i) => h('button', { class: 'btn btn--ghost btn--block', onclick: pickOne(i.id) }, swatch(i.color), ` ${i.name} (${inv[i.id]})`)),
+    ));
+  };
+  const giveDonation = () =>
+    openDonate(balance, async (amount) => {
+      if (!(await arrive('donate', 3.4))) return;
+      try {
+        const r = await donate(t.id, amount);
+        scene.dropCoin();
+        chime();
+        toast(`Công đức ${fmt(amount)} Liên Hoa. Nam mô A Di Đà Phật.`);
+        if (r.total) donateEl.textContent = fmt(Math.max(r.total, (t.donation_total ?? 0) + amount));
+      } catch (e) {
+        toast((e as Error).message, 'error');
+      }
+    });
+
+  // ── Tụng kinh & ngồi thiền
+  const chantUi = chantPanel(sect.style, (r, voice) => void startChant(r, voice), () => chant.stop());
+  const chant = new ChantPlayer({
+    onLine: (i) => chantUi.setLine(i),
+    onEnd: () => {
+      chantUi.setPlaying(null);
+      music.duck(false);
+      scene.standUp();
+      standBtn.hidden = true;
+    },
+  });
+  const startChant = async (r: Parameters<typeof chant.start>[0], voice: boolean) => {
+    if (!soundOn()) return toast('Hãy bật âm thanh (biểu tượng loa ở thanh trên) để tụng kinh.');
+    if (!(await arrive(r.pose === 'bow' ? 'kneel' : r.pose))) return;
+    chantUi.setPlaying(r);
+    music.duck(true);
+    chant.start(r, voice);
+  };
+
   const act = (ic: Parameters<typeof icon>[0], label: string, fn: () => void) =>
-    h('button', { class: 'act', onclick: fn, title: label }, icon(ic), h('span', null, label));
+    h('button', { class: 'act', onclick: () => { startMusic(); fn(); }, title: label }, icon(ic), h('span', null, label));
   const prayerPanel = buildPrayerPanel(t.id);
   s.hud.append(
     h('div', { class: 'panel actions', role: 'toolbar', 'aria-label': 'Cúng dường' },
-      act('incense', 'Thắp hương', () => void doOffer('incense', scene.lightIncense, woodfish)),
+      act('incense', 'Thắp hương', () => void incense()),
       act('bell', 'Thỉnh chuông', () => {
         scene.ringBell();
         bell();
         void offer(t.id, 'bell').catch(() => {});
       }),
-      act('flower', 'Dâng hoa', () => void doOffer('flower', scene.offerFlower, chime)),
-      act('fruit', 'Dâng quả', () => void doOffer('fruit', scene.offerFruit, chime)),
-      act('lamp', 'Thắp đèn', () => void doOffer('lamp', scene.lightLamp, chime)),
+      act('flower', 'Dâng hoa', () => void useOffering('flower')),
+      act('fruit', 'Dâng quả', () => void useOffering('fruit')),
+      act('lamp', 'Thắp đèn', () => void useOffering('lamp')),
+      act('lotus', 'Phước sương', giveDonation),
+      act('pen', 'Tụng kinh', () => chantUi.show()),
+      act('hall', 'Ngồi thiền', () => void arrive('sit')),
       act('pen', 'Lời nguyện', () => prayerPanel.toggle()),
+      act('map', 'Cửa hàng', () => void openShop('beads', (i) => (inv = i))),
+      act('people', 'Nhân vật', () => myLook && void openAvatar(myLook, (a) => {
+        myLook = a;
+        scene.setAvatar(a);
+        room.setAvatar(a);
+      })),
     ),
     prayerPanel.el,
+    chantUi.el,
   );
 
-  // ── Realtime
-  const leave = joinTemple(t.id, {
+  // ── Realtime: người chơi khác, lễ vật, phước sương
+  const room = joinTemple(t.id, {
     onPresence: (n) => (onlineEl.textContent = fmt(Math.max(1, n))),
     onOffering: (kind, mine) => {
       if (mine) return;
       toast(`Một Phật tử vừa ${OFFER_TEXT[kind]}`);
       if (kind === 'incense') {
         scene.lightIncense();
-        incenseEl.textContent = fmt((parseInt(incenseEl.textContent!.replace(/\D/g, '')) || 0) + 1);
+        bump(incenseEl);
       }
       if (kind === 'bell') scene.ringBell();
     },
     onPrayer: (p) => prayerPanel.prepend(p),
-  });
+    onDonation: (amount, mine) => {
+      if (mine) return;
+      scene.dropCoin();
+      bump(donateEl, amount);
+    },
+    onPeer: (id, _name, a) => scene.addPeer(id, a),
+    onPeerLeave: (id) => scene.removePeer(id),
+    onPeerMove: (id, st) => scene.movePeer(id, st),
+  }, myLook);
+  scene.onPlayerMove = (st) => room.move(st);
 
   return () => {
-    leave();
+    room.leave();
+    chant.stop();
+    music.stop();
+    offSound();
+    offBal();
+    removeEventListener('keydown', onKeyDown);
+    removeEventListener('keyup', onKeyUp);
+    canvas.removeEventListener('pointerdown', onDown);
+    canvas.removeEventListener('pointerup', onUp);
+    document.querySelectorAll('.modal-bg').forEach((m) => m.remove());
     scene.dispose();
     s.engine.dispose();
     document.title = 'Đi Chùa Online';

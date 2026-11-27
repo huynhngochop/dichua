@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { addHipRoof, addPolyRoof, addSpire, type Ornament } from './roofs';
 import { addBuddha } from './statue';
-import { taperedBox } from './geo';
 import { box, cyl, group, mesh, sph, tube, type BuildCtx } from './ctx';
-import { addBell, addCandle, addCushions, addDrum, addIncenseBurner, addRedLantern, type Bell, type IncenseBurner, type Smoke } from './props';
+import { addBell, addCandle, addCushions, addDonationBox, addDrum, addIncenseBurner, addRedLantern, type Bell, type IncenseBurner, type Smoke } from './props';
 
 export interface HallInfo {
   width: number;
@@ -20,12 +19,15 @@ export interface HallInfo {
   offering: THREE.Vector3;
   /** Group nội thất để thêm lễ vật động. */
   interior: THREE.Group;
+  /** Miệng thùng phước sương (world) — cho hiệu ứng đồng tiền rơi. */
+  donateSlot: THREE.Vector3;
 }
 
 /** Dựng chánh điện tại (x, z), mặt tiền hướng +z. */
 export function buildHall(parent: THREE.Object3D, ctx: BuildCtx, smoke: Smoke | null, x: number, z: number): HallInfo {
   const g = group(parent, x, 0, z);
   g.updateWorldMatrix(true, false);
+  ctx = { ...ctx, nav: ctx.nav?.at(x, z) }; // vật cản ghi theo toạ độ nội bộ chánh điện
   let info: HallInfo;
   switch (ctx.style.hall) {
     case 'khmer':
@@ -45,6 +47,7 @@ export function buildHall(parent: THREE.Object3D, ctx: BuildCtx, smoke: Smoke | 
   w(info.altar);
   w(info.inside);
   w(info.offering);
+  w(info.donateSlot);
   info.front += z;
   return info;
 }
@@ -59,6 +62,9 @@ function plinth(g: THREE.Object3D, ctx: BuildCtx, w: number, d: number, h: numbe
     const sh = (h / n) * (i + 1);
     mesh(g, box(stepW, sh, 0.4), st, 0, sh / 2, frontZ + (n - i) * 0.4 - 0.2);
   }
+  // Nền cao chỉ lên được bằng bậc thềm phía trước
+  ctx.nav?.floorRect(0, 0, w / 2, d / 2, h);
+  ctx.nav?.ramp(0, frontZ + n * 0.2, stepW / 2 - 0.05, n * 0.2, h, 0);
 }
 
 /** Nội thất chung: bàn thờ, tượng, bàn lễ, lư hương, nến, bồ đoàn. */
@@ -66,8 +72,8 @@ function furnish(
   g: THREE.Group,
   ctx: BuildCtx,
   smoke: Smoke | null,
-  o: { y0: number; backZ: number; frontZ: number; W: number; H: number; statueH: number; sideStatues: boolean },
-): Pick<HallInfo, 'altar' | 'inside' | 'burner' | 'offering' | 'interior'> {
+  o: { y0: number; backZ: number; frontZ: number; W: number; H: number; statueH: number; sideStatues: boolean; avoid?: [number, number][] },
+): Pick<HallInfo, 'altar' | 'inside' | 'burner' | 'offering' | 'interior' | 'donateSlot'> {
   const { kit, style } = ctx;
   const P = style.palette;
   const low = ctx.lod === 'low';
@@ -75,6 +81,7 @@ function furnish(
   const red = kit.std(0x8e1a14, { rough: 0.55 });
   const gold = kit.gold(P.gold, 0.35);
   const az = o.backZ + 1.6;
+  ctx.nav?.rect(0, az - 0.1, (o.W * 0.55) / 2, 1.5);
   // Bàn thờ nhiều cấp
   mesh(interior, box(o.W * 0.55, 0.7, 2.8), red, 0, o.y0 + 0.35, az);
   mesh(interior, box(o.W * 0.55 + 0.05, 0.08, 2.85), gold, 0, o.y0 + 0.72, az);
@@ -87,7 +94,17 @@ function furnish(
   }
   // Bàn lễ + lư hương + nến
   const tz = az + 2.6;
+  ctx.nav?.rect(0, tz, 1.65, 0.65);
   mesh(interior, box(3.2, 1.0, 1.2), red, 0, o.y0 + 0.5, tz);
+  // Thảm lễ trước bàn (mỏng, đi lên được) + chỗ đứng lễ / dâng hương
+  mesh(interior, box(2.6, 0.02, 1.2), kit.std(0x9a1f18, { rough: 1 }), 0, o.y0 + 0.01, tz + 1.5, { shadow: false });
+  ctx.nav?.spot({ kind: 'offer', x: 0, z: tz + 1.45, yaw: Math.PI });
+  for (const sx of [-0.9, 0.9]) ctx.nav?.spot({ kind: 'pray', x: sx, z: tz + 1.45, yaw: Math.PI });
+  // Thùng phước sương bên phải bàn lễ
+  const dx = Math.min(o.W * 0.3, 3.2);
+  const donateSlot = addDonationBox(interior, ctx, dx, o.y0, tz);
+  ctx.nav?.rect(dx, tz, 0.45, 0.35);
+  ctx.nav?.spot({ kind: 'donate', x: dx, z: tz + 0.95, yaw: Math.PI });
   mesh(interior, box(3.3, 0.06, 1.3), gold, 0, o.y0 + 1.03, tz);
   const burner = low ? undefined : addIncenseBurner(interior, ctx, smoke, 0, o.y0 + 1.06, tz, 0.9);
   if (!low) {
@@ -100,16 +117,30 @@ function furnish(
       fill.position.set(0, o.y0 + o.H * 0.75, az + 3.5);
       interior.add(fill);
     }
-    const cols = Math.max(3, Math.min(9, Math.floor(o.W / 1.4)));
-    const rows = Math.max(2, Math.min(6, Math.floor((o.frontZ - tz - 3) / 1.3)));
-    addCushions(interior, ctx, cols, rows, 0, tz + 2.2, 1.3, 1.3, o.y0);
   }
+  // Bồ đoàn: chừa lối giữa rộng 2.6m và lối giữa các hàng 1.6m để đi lại không đè lên
+  const perSide = Math.max(1, Math.min(4, Math.floor((o.W * 0.42 - 1.3) / 1.3)));
+  const rows = Math.max(1, Math.min(5, Math.floor((o.frontZ - tz - 3.6) / 1.6)));
+  const cushions: [number, number][] = [];
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < perSide; c++)
+      for (const sgn of [-1, 1]) {
+        const p: [number, number] = [sgn * (1.3 + c * 1.3), tz + 2.9 + r * 1.6];
+        if (!(o.avoid ?? []).some(([ax, az2]) => Math.hypot(ax - p[0], az2 - p[1]) < 1.0)) cushions.push(p); // không đặt trùng cột
+      }
+  if (!low) addCushions(interior, ctx, cushions, o.y0);
+  for (const [cx, cz] of cushions) {
+    ctx.nav?.circle(cx, cz, 0.34);
+    ctx.nav?.spot({ kind: 'cushion', x: cx, z: cz + 0.8, yaw: Math.PI, snap: { x: cx, z: cz, y: o.y0 + 0.16 } });
+  }
+  ctx.nav?.spot({ kind: 'entry', x: 0, z: o.frontZ - 1.2, yaw: Math.PI });
   return {
     interior,
     burner,
     altar: new THREE.Vector3(0, statueY + o.statueH * 0.6, az - 0.3),
     inside: new THREE.Vector3(0, o.y0 + 1.75, Math.min(o.frontZ - 1.2, tz + 7)),
     offering: new THREE.Vector3(0, o.y0 + 1.06, tz),
+    donateSlot,
   };
 }
 
@@ -140,6 +171,7 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
       const interiorCol = cz > -D / 2 && cz < D / 2 && i > 0 && i < style.bays;
       if (low && interiorCol) continue;
       const h = cz === D / 2 + ver ? H - 0.3 : H;
+      ctx.nav?.circle(cx, cz, 0.28);
       mesh(g, cyl(0.23, 0.26, h, low ? 6 : 12), colMat, cx, y0 + h / 2, cz);
       if (!low) {
         mesh(g, cyl(0.36, 0.4, 0.28, 10), baseMat, cx, y0 + 0.14, cz);
@@ -153,6 +185,8 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
   const panel = kit.std(zen ? 0x6a4a2c : 0x7a2416, { map: low ? undefined : 'wood', rough: 0.6 });
   mesh(g, box(W, H, 0.3), wall, 0, y0 + H / 2, -D / 2);
   for (const s of [-1, 1]) mesh(g, box(0.3, H, D), wall, s * W / 2, y0 + H / 2, 0);
+  ctx.nav?.rect(0, -D / 2, W / 2, 0.15);
+  for (const s of [-1, 1]) ctx.nav?.rect(s * W / 2, 0, 0.15, D / 2);
   const open = style.bays >= 5 ? 3 : 1;
   for (let i = 0; i < style.bays; i++) {
     const cx = -W / 2 + (i + 0.5) * bay;
@@ -161,6 +195,7 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
       mesh(g, box(bay - 0.4, 0.5, 0.2), panel, cx, y0 + H - 0.25, D / 2); // khung trên cửa
     } else {
       mesh(g, box(bay - 0.4, H - 0.2, 0.16), panel, cx, y0 + (H - 0.2) / 2, D / 2);
+      ctx.nav?.rect(cx, D / 2, bay / 2, 0.1);
     }
   }
   // Trần + xà
@@ -220,12 +255,16 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
     for (let i = 0; i < style.bays; i++) addRedLantern(g, ctx, -W / 2 + (i + 0.5) * bay, y0 + H - 1.1, D / 2 + ver - 0.4, 0.8);
   }
 
-  const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.55, sideStatues: style.size >= 2 });
+  const avoid: [number, number][] = [];
+  for (let i = 0; i <= style.bays; i++) for (const cz of [-D / 6, D / 6]) avoid.push([-W / 2 + i * bay, cz]);
+  const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.55, sideStatues: style.size >= 2, avoid });
   let bell: Bell | undefined;
   if (!low) {
     bell = addBell(f.interior, ctx, -W / 2 + 1.6, y0, D / 2 - 1.8, 0.75, Math.PI / 2);
     addDrum(f.interior, ctx, W / 2 - 1.6, y0, D / 2 - 1.8, 0.8, Math.PI / 2);
   }
+  ctx.nav?.rect(-W / 2 + 1.6, D / 2 - 1.8, 0.2, 0.75);
+  ctx.nav?.rect(W / 2 - 1.6, D / 2 - 1.8, 0.55, 0.7);
   return { ...f, bell, width: W + 3.5, depth: D + ver * 2 + 2, front: D / 2 + ver + 1 + 1.6 };
 }
 
@@ -256,6 +295,7 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
         new THREE.Vector3(s * 2.4, 1.3, zBot + 0.5),
       ]);
       mesh(g, tube(c, 0.17, 20, 8), gold);
+      ctx.nav?.rect(s * 2.4, (zTop + zBot) / 2 + 0.3, 0.2, (zBot - zTop) / 2 + 0.6);
       // đầu rắn thần 5 đầu xoè
       for (let k = -2; k <= 2; k++) mesh(g, sph(0.2, 8, 6), gold, s * 2.4 + k * 0.18, 1.45 + (2 - Math.abs(k)) * 0.12, zBot + 0.6, { s: [0.8, 1.2, 1] });
     }
@@ -266,18 +306,16 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
   const step = 2.6;
   const ox = W / 2 + 1.4;
   const oz = D / 2 + 1.4;
-  for (let px = -ox; px <= ox + 0.01; px += (2 * ox) / Math.max(2, Math.round((2 * ox) / step))) {
-    for (const pz of [-oz, oz]) {
-      mesh(g, box(0.45, H, 0.45), pil, px, y0 + H / 2, pz);
-      if (!low) mesh(g, box(0.6, 0.35, 0.6), gold, px, y0 + H - 0.2, pz);
-    }
-  }
-  for (let pz = -oz; pz <= oz + 0.01; pz += (2 * oz) / Math.max(2, Math.round((2 * oz) / step))) {
-    for (const px of [-ox, ox]) {
-      mesh(g, box(0.45, H, 0.45), pil, px, y0 + H / 2, pz);
-      if (!low) mesh(g, box(0.6, 0.35, 0.6), gold, px, y0 + H - 0.2, pz);
-    }
-  }
+  const pillar = (px: number, pz: number) => {
+    if (pz > 0 && Math.abs(px) < 2.2) return; // chừa lối vào trước cửa chính
+    mesh(g, box(0.45, H, 0.45), pil, px, y0 + H / 2, pz);
+    if (!low) mesh(g, box(0.6, 0.35, 0.6), gold, px, y0 + H - 0.2, pz);
+    ctx.nav?.rect(px, pz, 0.23, 0.23);
+  };
+  const nx = Math.max(2, Math.round((2 * ox) / step));
+  const nz = Math.max(2, Math.round((2 * oz) / step));
+  for (let i = 0; i <= nx; i++) for (const pz of [-oz, oz]) pillar(-ox + (i * 2 * ox) / nx, pz);
+  for (let i = 1; i < nz; i++) for (const px of [-ox, ox]) pillar(px, -oz + (i * 2 * oz) / nz);
 
   // Tường bao + cửa chính + cửa sổ
   const wall = kit.std(P.wall, { map: low ? undefined : 'plaster', repeat: 2 });
@@ -288,8 +326,16 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
     mesh(g, box((W - dw) / 2, H, 0.3), wall, s * (dw / 2 + (W - dw) / 4), y0 + H / 2, D / 2);
   }
   mesh(g, box(dw, H - 3.4, 0.3), wall, 0, y0 + 3.4 + (H - 3.4) / 2, D / 2);
-  mesh(g, box(dw + 0.5, 3.6, 0.1), gold, 0, y0 + 1.8, D / 2 + 0.12, { s: [1, 1, 1] });
-  mesh(g, box(dw - 0.2, 3.3, 0.12), kit.std(0x3a1408), 0, y0 + 1.65, D / 2 + 0.16);
+  ctx.nav?.rect(0, -D / 2, W / 2, 0.15);
+  for (const s of [-1, 1]) {
+    ctx.nav?.rect(s * W / 2, 0, 0.15, D / 2);
+    ctx.nav?.rect(s * (dw / 2 + (W - dw) / 4), D / 2, (W - dw) / 4, 0.15);
+  }
+  // khung cửa vàng (2 trụ + mi cửa) — không bịt lối vào
+  for (const s of [-1, 1]) mesh(g, box(0.25, 3.6, 0.16), gold, s * (dw / 2 + 0.12), y0 + 1.8, D / 2 + 0.12);
+  mesh(g, box(dw + 0.5, 0.3, 0.16), gold, 0, y0 + 3.5, D / 2 + 0.12);
+  // khung cửa mở: 2 cánh cửa áp vào tường trong
+  for (const s of [-1, 1]) mesh(g, box(1.15, 3.3, 0.08), kit.std(0x5a1e0c, { map: low ? undefined : 'wood' }), s * (dw / 2 + 0.6), y0 + 1.65, D / 2 - 0.22);
   // spire nhỏ trên cửa chính
   if (!low) addSpire(g, ctx, 0, y0 + 3.6, D / 2 + 0.15, 0.55);
   if (!low) {
@@ -302,8 +348,8 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
       }
     }
   }
-  // Phòng trong (BackSide) + tranh tường
-  mesh(g, box(W - 0.4, H - 0.05, D - 0.4), kit.std(P.wall, { side: THREE.BackSide, map: low ? undefined : 'plaster' }), 0, y0 + H / 2, 0, { shadow: false });
+  // Trần + tranh tường
+  mesh(g, box(W - 0.2, 0.2, D - 0.2), kit.std(P.interior, { rough: 0.8 }), 0, y0 + H - 0.1, 0);
   if (!low) {
     const murals = [0xb8642a, 0x3f7a8a, 0x9a3a2a, 0x6a8a3a, 0xc9a040];
     for (let k = 0; k < Math.floor(D / 3); k++) {
@@ -356,6 +402,8 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
   const st = kit.std(P.stone, { map: 'stone', repeat: 4 });
 
   mesh(g, cyl(Rr + 2.3, Rr + 2.6, y0, sides), st, 0, y0 / 2, 0, { ry: rot });
+  ctx.nav?.floorCircle(0, 0, (Rr + 2.3) * Math.cos(Math.PI / sides), y0); // bán kính nội tiếp: không "đứng trên không" ở mép
+  ctx.nav?.ramp(0, apo + 2.4 + 0.75, 1.95, 1.25, y0, 0);
   for (let i = 0; i < 5; i++) {
     const sh = (y0 / 5) * (i + 1);
     mesh(g, box(4, sh, 0.4), st, 0, sh / 2, apo + 2.4 + (5 - i) * 0.4 - 0.2);
@@ -368,6 +416,8 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
   for (let i = 0; i < sides; i++) {
     const va = rot + (i / sides) * Math.PI * 2;
     mesh(g, cyl(0.28, 0.3, H, low ? 6 : 12), colMat, Math.cos(va) * Rr, y0 + H / 2, Math.sin(va) * Rr);
+    ctx.nav?.circle(Math.cos(va) * Rr, Math.sin(va) * Rr, 0.3);
+    ctx.nav?.circle(Math.cos(va) * (Rr + 1.8), Math.sin(va) * (Rr + 1.8), 0.22);
     // hàng cột hiên ngoài
     mesh(g, cyl(0.2, 0.22, H - 0.4, low ? 6 : 10), colMat, Math.cos(va) * (Rr + 1.8), y0 + (H - 0.4) / 2, Math.sin(va) * (Rr + 1.8));
     const ma = (i + 0.5) / sides * Math.PI * 2 + rot; // giữa cạnh i
@@ -380,6 +430,7 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
       mesh(g, box(sideLen - 0.2, 0.12, 0.3), gold, px, y0 + H - 0.75, pz, { ry });
     } else {
       mesh(g, box(sideLen - 0.3, H, 0.28), wall, px, y0 + H / 2, pz, { ry });
+      ctx.nav?.rect(px, pz, sideLen / 2, 0.14, ry);
       if (!low) {
         mesh(g, box(1.0, 1.6, 0.32), kit.std(0x4a2c14), px, y0 + H * 0.5, pz, { ry });
         mesh(g, box(1.25, 1.85, 0.3), gold, px, y0 + H * 0.5, pz, { ry });
@@ -409,9 +460,10 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
     band *= 0.6;
   }
 
-  const f = furnish(g, ctx, smoke, { y0, backZ: -apo, frontZ: apo, W: apo * 1.6, H, statueH: H * 0.55, sideStatues: false });
+  const f = furnish(g, ctx, smoke, { y0, backZ: -apo, frontZ: apo, W: apo * 1.3, H, statueH: H * 0.55, sideStatues: false });
   let bell: Bell | undefined;
-  if (!low) bell = addBell(f.interior, ctx, -apo * 0.6, y0, apo * 0.35, 0.7, Math.PI / 2);
+  if (!low) bell = addBell(f.interior, ctx, -apo * 0.72, y0, apo * 0.2, 0.7, Math.PI / 2);
+  ctx.nav?.rect(-apo * 0.72, apo * 0.2, 0.2, 0.7);
   return { ...f, bell, width: (Rr + 2.6) * 2, depth: (Rr + 2.6) * 2, front: apo + 2.4 + 2 };
 }
 
@@ -425,65 +477,75 @@ function tibetanHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
   const D = 9 + style.size * 2;
   const H = 5 + style.size * 1.8;
   const y0 = 0.7;
-  const taper = 0.07;
-  const st = kit.std(P.stone, { map: 'stone', repeat: 3 });
-  mesh(g, box(W + 6, y0, D + 6), st, 0, y0 / 2, 0);
-  for (let i = 0; i < 3; i++) mesh(g, box(6, (y0 / 3) * (i + 1), 0.45), st, 0, ((y0 / 3) * (i + 1)) / 2, D / 2 + 3 + (3 - i) * 0.45 - 0.2);
+  const t = 0.7; // tường dày kiểu tu viện Himalaya
+  const dw = 2.4;
+  const dh = 2.9;
+  plinth(g, ctx, W + 6, D + 6, y0, D / 2 + 3, 6);
 
   const white = kit.std(P.wall, { map: low ? undefined : 'plaster', repeat: 3, rough: 0.9 });
   const maroon = kit.std(P.roofEdge, { rough: 0.9 });
   const gold = kit.gold(P.gold, 0.3);
-  mesh(g, taperedBox(W, H, D, taper), white, 0, y0 + H / 2, 0);
-  const topW = W * (1 - taper);
-  const topD = D * (1 - taper);
-  mesh(g, box(topW + 0.3, 1.1, topD + 0.3), maroon, 0, y0 + H - 0.5, 0);
-  mesh(g, box(topW + 0.5, 0.2, topD + 0.5), kit.std(0x1e1a18), 0, y0 + H + 0.1, 0);
+  // Tường: sau, 2 bên, mặt tiền chừa cửa chính (đi vào được thật)
+  mesh(g, box(W, H, t), white, 0, y0 + H / 2, -D / 2 + t / 2);
+  for (const s of [-1, 1]) {
+    mesh(g, box(t, H, D), white, s * (W / 2 - t / 2), y0 + H / 2, 0);
+    mesh(g, box((W - dw) / 2, H, t), white, s * (dw / 2 + (W - dw) / 4), y0 + H / 2, D / 2 - t / 2);
+    ctx.nav?.rect(s * (W / 2 - t / 2), 0, t / 2, D / 2);
+    ctx.nav?.rect(s * (dw / 2 + (W - dw) / 4), D / 2 - t / 2, (W - dw) / 4, t / 2);
+  }
+  mesh(g, box(dw, H - dh, t), white, 0, y0 + dh + (H - dh) / 2, D / 2 - t / 2);
+  ctx.nav?.rect(0, -D / 2 + t / 2, W / 2, t / 2);
+  mesh(g, box(W + 0.3, 1.1, D + 0.3), maroon, 0, y0 + H - 0.5, 0);
+  mesh(g, box(W + 0.5, 0.2, D + 0.5), kit.std(0x1e1a18), 0, y0 + H + 0.1, 0);
+  mesh(g, box(W - 2 * t, 0.2, D - 2 * t), kit.std(P.interior, { rough: 0.85 }), 0, y0 + H - 1.15, 0);
+  mesh(g, box(W - 2 * t, 0.04, D - 2 * t), kit.std(P.floor, { map: 'wood', repeat: 6 }), 0, y0 + 0.02, 0);
   // Cửa sổ hình thang (khung đen, mi đỏ)
   if (!low) {
     const dark = kit.std(P.trim, { rough: 0.8 });
     const floors = Math.max(1, Math.floor((H - 1.4) / 2.2));
     const n = Math.floor(W / 2.3);
     for (let f = 0; f < floors; f++) {
-      const wy = y0 + 1.4 + f * 2.2 + (f === 0 ? 0.6 : 0);
-      const hz = (D / 2) * (1 - taper * ((wy - y0) / H)) + 0.06;
+      const wy = y0 + 1.6 + f * 2.2 + (f === 0 ? 0.6 : 0);
       for (let k = 0; k < n; k++) {
         const wx = -W / 2 + 1.4 + k * ((W - 2.8) / Math.max(1, n - 1));
-        if (f === 0 && Math.abs(wx) < 2.5) continue;
-        mesh(g, box(0.85, 1.2, 0.12), dark, wx, wy, hz);
-        mesh(g, box(1.2, 0.16, 0.25), maroon, wx, wy + 0.72, hz);
+        if (f === 0 && Math.abs(wx) < 2.6) continue;
+        mesh(g, box(0.85, 1.2, 0.12), dark, wx, wy, D / 2 + 0.06);
+        mesh(g, box(1.2, 0.16, 0.25), maroon, wx, wy + 0.72, D / 2 + 0.06);
       }
     }
   }
-  // Tiền sảnh cột đỏ + rèm
+  // Tiền sảnh cột đỏ + rèm + cửa mở
   const col = kit.std(P.column, { rough: 0.5 });
-  for (const s of [-1.8, -0.6, 0.6, 1.8]) mesh(g, box(0.4, 3.4, 0.4), col, s, y0 + 1.7, D / 2 + 1.2);
-  mesh(g, box(4.8, 0.45, 1.8), maroon, 0, y0 + 3.6, D / 2 + 0.75);
-  mesh(g, box(3.6, 1.0, 0.1), kit.std(0xe8b23a, { rough: 0.9 }), 0, y0 + 2.9, D / 2 + 0.1);
-  mesh(g, box(2.4, 2.4, 0.12), kit.std(0x7a1212, { rough: 0.6 }), 0, y0 + 1.2, D / 2 + 0.08);
-  if (!low) {
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) mesh(g, sph(0.05, 6, 4), gold, -0.9 + c * 0.6, y0 + 0.4 + r * 0.6, D / 2 + 0.16);
+  for (const x of [-2.2, -1.0, 1.0, 2.2]) {
+    mesh(g, box(0.4, 3.4, 0.4), col, x, y0 + 1.7, D / 2 + 1.2);
+    ctx.nav?.rect(x, D / 2 + 1.2, 0.2, 0.2);
   }
-  // Phòng trong
-  // đáy phòng cao hơn mặt nền 5cm để không bị z-fighting
-  mesh(g, box(W * 0.9, H - 0.15, D * 0.86), kit.std(0xe9d9b8, { side: THREE.BackSide, map: low ? undefined : 'plaster' }), 0, y0 + 0.05 + (H - 0.15) / 2, 0, { shadow: false });
+  mesh(g, box(5.4, 0.45, 1.9), maroon, 0, y0 + 3.6, D / 2 + 0.75);
+  mesh(g, box(3.4, 0.6, 0.1), kit.std(0xe8b23a, { rough: 0.9 }), 0, y0 + dh + 0.1, D / 2 + 0.06);
+  for (const s of [-1, 1]) mesh(g, box(1.15, dh - 0.1, 0.08), kit.std(0x7a1212, { rough: 0.6 }), s * (dw / 2 + 0.6), y0 + (dh - 0.1) / 2, D / 2 - t - 0.05);
   if (!low) {
     // cột đỏ quấn phướn trong điện + tranh thangka
     for (const cx of [-W * 0.25, W * 0.25]) for (const cz of [-D * 0.1, D * 0.2]) {
-      mesh(g, cyl(0.25, 0.25, H - 0.2, 10), col, cx, y0 + (H - 0.2) / 2, cz);
-      [0x2d6bd1, 0xf2c230, 0x2da34f].forEach((c, i) => mesh(g, cyl(0.3, 0.3, 0.35, 10), kit.std(c, { rough: 1 }), cx, y0 + H - 1.2 - i * 0.4, cz));
+      mesh(g, cyl(0.25, 0.25, H - 1.2, 10), col, cx, y0 + (H - 1.2) / 2, cz);
+      [0x2d6bd1, 0xf2c230, 0x2da34f].forEach((c, i) => mesh(g, cyl(0.3, 0.3, 0.35, 10), kit.std(c, { rough: 1 }), cx, y0 + H - 2.2 - i * 0.4, cz));
     }
     [0x7a2a14, 0x1f4a7a, 0x6a2a6a, 0x2a6a4a].forEach((c, i) => {
       const tx = (i - 1.5) * (W * 0.2);
       if (Math.abs(tx) < 2) return;
-      mesh(g, box(1.6, 2.4, 0.04), kit.std(c, { rough: 0.9 }), tx, y0 + H * 0.55, -D * 0.43 + 0.05, { shadow: false });
+      mesh(g, box(1.6, 2.4, 0.04), kit.std(c, { rough: 0.9 }), tx, y0 + H * 0.45, -D / 2 + t + 0.03, { shadow: false });
     });
+  }
+  const avoid: [number, number][] = [];
+  for (const cx of [-W * 0.25, W * 0.25]) for (const cz of [-D * 0.1, D * 0.2]) {
+    ctx.nav?.circle(cx, cz, 0.3);
+    avoid.push([cx, cz]);
   }
 
   // Điện mái vàng trên nóc + tràng phan + Pháp luân
   const ty = y0 + H + 0.2;
-  const pw = topW * 0.38;
-  const pd = topD * 0.45;
-  mesh(g, box(pw, 1.8, pd), maroon, 0, ty + 0.9, -topD * 0.1);
+  const pw = W * 0.38;
+  const pd = D * 0.45;
+  mesh(g, box(pw, 1.8, pd), maroon, 0, ty + 0.9, -D * 0.1);
   addHipRoof(g, ctx, {
     hw: pw / 2 + 1.0, hd: pd / 2 + 0.9, rise: style.roof.rise, upturn: style.roof.upturn, flare: style.roof.flare, concave: style.roof.concave,
     y: ty + 1.8, ornament: 'lotus', metal: true, color: P.roof, edgeColor: P.gold, hornScale: 0.6,
@@ -492,19 +554,20 @@ function tibetanHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
     mesh(g, cyl(0.28, 0.22, 1.1, 10), gold, x, ty + 0.55, z);
     mesh(g, sph(0.15, 8, 6), gold, x, ty + 1.2, z);
   };
-  vb(-topW / 2 + 0.5, topD / 2 - 0.5);
-  vb(topW / 2 - 0.5, topD / 2 - 0.5);
+  vb(-W / 2 + 0.5, D / 2 - 0.5);
+  vb(W / 2 - 0.5, D / 2 - 0.5);
   if (style.size >= 2) {
-    vb(-topW / 2 + 0.5, -topD / 2 + 0.5);
-    vb(topW / 2 - 0.5, -topD / 2 + 0.5);
+    vb(-W / 2 + 0.5, -D / 2 + 0.5);
+    vb(W / 2 - 0.5, -D / 2 + 0.5);
   }
-  const wz = topD / 2 - 0.2;
+  const wz = D / 2 - 0.2;
   mesh(g, new THREE.TorusGeometry(0.55, 0.08, 8, low ? 12 : 28), gold, 0, ty + 0.85, wz);
   if (!low) {
     for (let k = 0; k < 8; k++) mesh(g, box(0.05, 1.0, 0.05), gold, 0, ty + 0.85, wz, { rz: (k / 8) * Math.PI });
     for (const s of [-1, 1]) mesh(g, sph(0.28, 8, 6), gold, s * 0.95, ty + 0.3, wz, { s: [1.3, 0.8, 0.7] });
   }
 
-  const f = furnish(g, ctx, smoke, { y0, backZ: -D * 0.43, frontZ: D * 0.43, W: W * 0.85, H, statueH: Math.min(H * 0.55, 4.5), sideStatues: style.size >= 2 });
-  return { ...f, width: W + 6, depth: D + 6, front: D / 2 + 3 + 1.6 };
+  const inner = D / 2 - t;
+  const f = furnish(g, ctx, smoke, { y0, backZ: -inner, frontZ: inner, W: W - 2 * t, H: H - 1.2, statueH: Math.min(H * 0.5, 4.2), sideStatues: style.size >= 2, avoid });
+  return { ...f, width: W + 6, depth: D + 6, front: D / 2 + 3 + 1.2 };
 }
