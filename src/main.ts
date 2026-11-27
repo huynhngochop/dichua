@@ -1,0 +1,47 @@
+import './styles.css';
+import { getUser, initAuth, onAuth, signOut, takeAfterLogin } from './lib/auth';
+import { isDemo } from './lib/supabase';
+import { navigate, render } from './router';
+import { h, icon } from './ui/dom';
+import { setSound, soundOn } from './lib/audio';
+
+const app = document.getElementById('app')!;
+const header = h('header', { class: 'topbar' });
+const outlet = h('main', { class: 'outlet' });
+app.replaceChildren(header, outlet);
+
+function drawHeader(): void {
+  const u = getUser();
+  const soundBtn = h('button', { class: 'iconbtn', 'aria-label': 'Bật/tắt âm thanh', title: 'Âm thanh' }, icon(soundOn() ? 'sound' : 'mute'));
+  soundBtn.addEventListener('click', () => {
+    setSound(!soundOn());
+    drawHeader();
+  });
+  header.replaceChildren(
+    h('a', { class: 'brand', href: '#/' }, icon('lotus', 'ic ic--brand'), h('span', null, 'Đi Chùa'), isDemo ? h('em', { class: 'badge' }, 'demo') : null),
+    h('nav', { class: 'nav' },
+      h('a', { href: '#/' }, 'Trang chủ'),
+      h('a', { href: '#/tong' }, 'Tông phái'),
+      soundBtn,
+      u
+        ? h('button', { class: 'btn btn--ghost btn--sm', onclick: () => void signOut().then(() => navigate('/')) }, `${u.name} · Đăng xuất`)
+        : h('a', { class: 'btn btn--gold btn--sm', href: '#/dang-nhap' }, 'Đăng nhập'),
+    ),
+  );
+}
+
+async function boot(): Promise<void> {
+  await initAuth();
+  const next = getUser() && takeAfterLogin();
+  if (next) location.hash = '#' + next;
+  drawHeader();
+  onAuth(() => {
+    drawHeader();
+    const n = getUser() && takeAfterLogin();
+    if (n) navigate(n);
+  });
+  window.addEventListener('hashchange', () => void render(outlet));
+  await render(outlet);
+}
+
+void boot();

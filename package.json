@@ -1,0 +1,27 @@
+{
+  "name": "dichua",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Đi chùa online 3D — vãn cảnh chánh điện, sân vườn các tông phái Phật giáo Việt Nam",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "size": "node scripts/size-budget.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
