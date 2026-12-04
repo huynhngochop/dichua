@@ -187,7 +187,8 @@ export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = 
     return { leave: () => {}, move: () => {}, setAvatar: () => {} };
   }
   const me = getUser();
-  const myKey = me?.id ?? crypto.randomUUID();
+  // app di động (Hermes) không có crypto.randomUUID ⇒ khoá ngẫu nhiên đủ dùng cho presence
+  const myKey = me?.id ?? 'guest-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
   let look = avatar;
   const ch = supabase!.channel('temple:' + templeId, { config: { presence: { key: myKey }, broadcast: { self: false } } });
   const known = new Set<string>();
@@ -228,7 +229,7 @@ export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = 
 
   let last = 0;
   let pending: PeerState | null = null;
-  let timer = 0;
+  let timer: ReturnType<typeof setTimeout> | 0 = 0;
   const flush = () => {
     timer = 0;
     if (!pending) return;
@@ -238,14 +239,14 @@ export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = 
   };
   return {
     leave: () => {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       void supabase!.removeChannel(ch);
     },
     move: (st) => {
       pending = { x: +st.x.toFixed(2), z: +st.z.toFixed(2), yaw: +st.yaw.toFixed(2), pose: st.pose };
       const wait = 250 - (performance.now() - last);
       if (wait <= 0) flush();
-      else if (!timer) timer = window.setTimeout(flush, wait);
+      else if (!timer) timer = setTimeout(flush, wait);
     },
     setAvatar: (a) => {
       look = a;

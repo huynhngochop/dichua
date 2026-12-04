@@ -3,12 +3,13 @@ import { ActivityIndicator, Modal, PanResponder, Pressable, ScrollView, StyleShe
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { createTempleScene, type ChorePhase, type PlayerAct, type TempleScene, type ViewName } from '../../../src/three/templeScene';
 import { getAvatar, getInventory, donate, useItem, type Inventory } from '../../../src/lib/shop';
-import { addPrayer, getPrayers, offer, recordVisit } from '../../../src/lib/api';
+import { addPrayer, getPrayers, joinTemple, offer, recordVisit, type LiveRoom } from '../../../src/lib/api';
 import { markDone, stamp } from '../../../src/lib/progress';
 import { CATALOG, type CatalogItem } from '../../../src/data/catalog';
-import type { Prayer, Sect, Temple } from '../../../src/types';
+import type { OfferingKind, Prayer, Sect, Temple } from '../../../src/types';
 import { ExpoEngine, mobileQuality } from '../gl/ExpoEngine';
-import { sfx } from '../audio/sound';
+import { sfx, startDrone, stopDrone } from '../audio/sound';
+import { kv } from '../lib/storage';
 import { errText, highGfx, toast, useBalance } from '../state';
 import { C, TOUCH } from '../theme';
 import { AdBanner } from '../ui/AdBanner';
@@ -30,6 +31,14 @@ const VIEWS: { id: ViewName | 'walk'; label: string }[] = [
 type SheetName = 'offer' | 'donate' | 'prayer' | null;
 type Overlay = 'chant' | 'meditate' | null;
 const AMOUNTS = [10, 20, 50, 100];
+const OFFER_TEXT: Record<OfferingKind, string> = {
+  incense: 'thắp hương',
+  flower: 'dâng hoa',
+  fruit: 'dâng mâm quả',
+  lamp: 'thắp đèn',
+  bell: 'thỉnh chuông',
+};
+const MUSIC_KEY = 'dichua:garden-music';
 
 /**
  * Màn trong chùa: cảnh 3D dùng chung với bản web (createTempleScene).
@@ -39,6 +48,9 @@ const AMOUNTS = [10, 20, 50, 100];
 export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple: Temple; sect: Sect; onBack: () => void; onShop: () => void; insets: { top: number; bottom: number } }) {
   const engineRef = useRef<ExpoEngine | null>(null);
   const sceneRef = useRef<TempleScene | null>(null);
+  const roomRef = useRef<LiveRoom | null>(null);
+  const [presence, setPresence] = useState(1);
+  const [music, setMusic] = useState(kv.getItem(MUSIC_KEY) !== 'off');
   const size = useRef({ w: 1, h: 1 });
   const balance = useBalance();
   const [ready, setReady] = useState(false);
@@ -79,6 +91,8 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
   useEffect(() => {
     void getInventory().then(setInv).catch(() => {});
     return () => {
+      roomRef.current?.leave();
+      roomRef.current = null;
       sceneRef.current?.dispose();
       engineRef.current?.dispose();
       sceneRef.current = null;
@@ -96,9 +110,44 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
     engine.start();
     setAvailable(scene.available);
     setReady(true);
+    // Người cùng viếng (chỉ khi nối máy chủ): thấy nhau đi lại, lễ vật, lời nguyện, phước sương
+    const room = joinTemple(
+      temple.id,
+      {
+        onPresence: setPresence,
+        onOffering: (kind, mine) => {
+          if (mine) return;
+          if (kind === 'incense') scene.lightIncense();
+          else if (kind === 'flower') scene.offerFlower();
+          else if (kind === 'fruit') scene.offerFruit();
+          else if (kind === 'lamp') scene.lightLamp();
+          else scene.ringBell();
+          toast(`Một Phật tử vừa ${OFFER_TEXT[kind]}`);
+        },
+        onPrayer: (pr) => toast(`${pr.display_name} vừa gửi lời nguyện`),
+        onDonation: (_amount, mine) => !mine && scene.dropCoin(),
+        onPeer: (id, _name, look) => scene.addPeer(id, look),
+        onPeerLeave: (id) => scene.removePeer(id),
+        onPeerMove: (id, st) => scene.movePeer(id, st),
+      },
+      avatar,
+    );
+    roomRef.current = room;
+    scene.onPlayerMove = (st) => room.move(st);
     const p = stamp(temple.id, temple.name);
     void recordVisit(temple).catch(() => {});
     toast(p.count === 1 ? `Đã đóng dấu ${temple.name} vào hộ chiếu` : `Viếng ${temple.name} lần thứ ${p.count}`);
+  };
+
+  // Nhạc thiền theo tông khi đang ở chùa (tắt khi vào tụng kinh / thiền — các màn đó có âm thanh riêng)
+  useEffect(() => {
+    if (!ready || !music || overlay) return;
+    startDrone(sect.style, 0.22);
+    return () => stopDrone();
+  }, [ready, music, overlay]);
+  const toggleMusic = () => {
+    kv.setItem(MUSIC_KEY, music ? 'off' : 'on');
+    setMusic(!music);
   };
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -216,7 +265,7 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
     { label: 'Thắp hương', run: () => void incense() },
     { label: 'Lễ vật', run: () => setSheet('offer') },
     { label: 'Lạy Phật', run: () => void perform('bow', 6) },
-    { label: 'Thỉnh chuông', run: () => { sceneRef.current?.ringBell(); sfx.bell(); } },
+    { label: 'Thỉnh chuông', run: () => { sceneRef.current?.ringBell(); sfx.bell(); void offer(temple.id, 'bell').catch(() => {}); } },
     { label: 'Tụng kinh', run: () => openRitual('chant') },
     { label: 'Thiền', run: () => openRitual('meditate') },
     { label: 'Phước sương', run: () => setSheet('donate') },
@@ -245,8 +294,11 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={s.name} numberOfLines={1}>{temple.name}</Text>
-            <Text style={s.meta} numberOfLines={1}>{sect.name} · {temple.province}</Text>
+            <Text style={s.meta} numberOfLines={1}>{presence > 1 ? `${presence} người đang viếng · ` : ''}{sect.name} · {temple.province}</Text>
           </View>
+          <Pressable onPress={toggleMusic} style={[s.music, music && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: music }} accessibilityLabel="Nhạc thiền">
+            <Text style={{ color: music ? C.gold : C.muted, fontSize: 18 }}>♪</Text>
+          </Pressable>
           <Balance value={balance} />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.views}>
@@ -401,6 +453,7 @@ const s = StyleSheet.create({
   prayer: { minHeight: 90, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, color: C.ink, padding: 12, fontSize: 16, textAlignVertical: 'top' },
   pItem: { padding: 10, borderRadius: 10, backgroundColor: C.panel, gap: 2 },
   pName: { color: C.gold, fontWeight: '700', fontSize: 13 },
+  music: { width: TOUCH, height: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
   chore: { margin: 10, marginBottom: 0, padding: 12, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.gold, gap: 6 },
   choreBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

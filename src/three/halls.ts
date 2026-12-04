@@ -88,7 +88,7 @@ function furnish(
   g: THREE.Group,
   ctx: BuildCtx,
   smoke: Smoke | null,
-  o: { y0: number; backZ: number; frontZ: number; W: number; H: number; statueH: number; sideStatues: boolean; avoid?: [number, number][] },
+  o: { y0: number; backZ: number; frontZ: number; W: number; H: number; statueH: number; sideStatues: boolean; avoid?: [number, number][]; altarSlots?: (az: number) => AltarSlot[] },
 ): Pick<HallInfo, 'altar' | 'inside' | 'burner' | 'offering' | 'interior' | 'donateSlot' | 'overview' | 'sideAltars'> {
   const { kit, style } = ctx;
   const P = style.palette;
@@ -152,7 +152,8 @@ function furnish(
     ctx.nav?.spot({ kind: 'cushion', x: cx, z: cz + 0.8, yaw: Math.PI, snap: { x: cx, z: cz, y: o.y0 + 0.16 } });
   }
   ctx.nav?.spot({ kind: 'entry', x: 0, z: o.frontZ - 1.2, yaw: Math.PI });
-  const sideAltars = addSideAltars(interior, ctx, o, az);
+  // bản đồ thu nhỏ (không có nav) không dựng bàn thờ phụ vì không nhìn thấy bên trong
+  const sideAltars = ctx.nav ? addSideAltars(interior, ctx, o, o.altarSlots ? o.altarSlots(az) : rectSlots(o, az)) : [];
   const depth = o.frontZ - o.backZ;
   return {
     sideAltars,
@@ -169,45 +170,68 @@ function furnish(
   };
 }
 
-/**
- * Hai bàn thờ phụ ở hai góc sau: Quan Thế Âm (trái) và Địa Tạng (phải), quay ra cửa.
- * Chỉ đặt khi khoảng giữa bàn thờ chính và tường đủ rộng, và không trùng cột.
- */
-function addSideAltars(interior: THREE.Group, ctx: BuildCtx, o: { y0: number; W: number; H: number; avoid?: [number, number][] }, az: number): SideAltar[] {
-  const { kit } = ctx;
+/** Chỗ đặt 1 bàn thờ phụ (toạ độ nội bộ chánh điện; `ry` = hướng mặt bàn, 0 = quay ra cửa +z). */
+export interface AltarSlot {
+  x: number;
+  z: number;
+  ry: number;
+  /** Bề ngang bàn. */
+  w: number;
+}
+
+/** Chỗ bàn thờ phụ mặc định cho chánh điện chữ nhật: hai góc sau, khi khoảng giữa bàn thờ chính và tường đủ rộng. */
+function rectSlots(o: { W: number; avoid?: [number, number][] }, az: number): AltarSlot[] {
   const mainHalf = (o.W * 0.55) / 2;
   const room = o.W / 2 - 0.3 - mainHalf; // bề ngang còn trống mỗi bên
   if (room < 2.4) return [];
-  const tw = Math.min(2.4, room - 0.4); // bề ngang bàn
+  const w = Math.min(2.4, room - 0.4);
+  return [-1, 1].map((sx) => ({ x: sx * (mainHalf + 0.3 + room / 2), z: az, ry: 0, w }));
+}
+
+/**
+ * Hai bàn thờ phụ: Quan Thế Âm (chỗ thứ nhất) và Địa Tạng (chỗ thứ hai), biển song ngữ, nến, chỗ đứng lễ.
+ * Chỗ nào trùng cột (`avoid`) thì bỏ qua — không đặt chồng lên đồ khác.
+ */
+function addSideAltars(interior: THREE.Group, ctx: BuildCtx, o: { y0: number; H: number; avoid?: [number, number][] }, slots: AltarSlot[]): SideAltar[] {
+  const { kit } = ctx;
   const red = kit.std(0x8e1a14, { rough: 0.55 });
   const gold = kit.gold(ctx.style.palette.gold, 0.35);
   const statueH = Math.min(o.H * 0.42, 3.2);
   const out: SideAltar[] = [];
   const defs = [
-    { kind: 'guanyin' as const, sx: -1, han: '觀世音菩薩', vi: 'Quan Thế Âm Bồ Tát' },
-    { kind: 'ksitigarbha' as const, sx: 1, han: '地藏王菩薩', vi: 'Địa Tạng Vương Bồ Tát' },
+    { kind: 'guanyin' as const, han: '觀世音菩薩', vi: 'Quan Thế Âm Bồ Tát' },
+    { kind: 'ksitigarbha' as const, han: '地藏王菩薩', vi: 'Địa Tạng Vương Bồ Tát' },
   ];
-  for (const d of defs) {
-    const cx = d.sx * (mainHalf + 0.3 + room / 2);
-    if ((o.avoid ?? []).some(([ax, az2]) => Math.abs(ax - cx) < tw / 2 + 0.4 && Math.abs(az2 - az) < 1.6)) continue;
-    // bệ + bàn
-    mesh(interior, box(tw, 0.9, 1.4), red, cx, o.y0 + 0.45, az);
-    mesh(interior, box(tw + 0.05, 0.07, 1.45), gold, cx, o.y0 + 0.92, az);
+  defs.forEach((d, i) => {
+    const sl = slots[i];
+    if (!sl) return;
+    const tw = sl.w;
+    if ((o.avoid ?? []).some(([ax, az2]) => Math.hypot(ax - sl.x, az2 - sl.z) < tw / 2 + 0.6)) return;
+    // toạ độ cục bộ của bàn (x ngang, z hướng ra trước mặt bàn) → toạ độ chánh điện
+    const c = Math.cos(sl.ry);
+    const sn = Math.sin(sl.ry);
+    const at = (lx: number, lz: number) => ({ x: sl.x + lx * c + lz * sn, z: sl.z - lx * sn + lz * c });
+    const g = group(interior, sl.x, 0, sl.z, sl.ry);
+    mesh(g, box(tw, 0.9, 1.4), red, 0, o.y0 + 0.45, 0);
+    mesh(g, box(tw + 0.05, 0.07, 1.45), gold, 0, o.y0 + 0.92, 0);
     const sy = o.y0 + 0.95;
-    if (d.kind === 'guanyin') addGuanyin(interior, ctx, statueH, cx, sy, az - 0.2);
-    else addKsitigarbha(interior, ctx, statueH, cx, sy, az - 0.2);
-    // biển song ngữ trước bàn
-    mesh(interior, new THREE.PlaneGeometry(tw * 0.9, 0.24), kit.textPlaque(d.han, '#f4d27a', '#7a1414', 512, 96), cx, o.y0 + 0.66, az + 0.71, { shadow: false });
-    mesh(interior, new THREE.PlaneGeometry(tw * 0.9, 0.2), kit.textPlaque(d.vi, '#f4d27a', '#5a1010', 768, 96), cx, o.y0 + 0.38, az + 0.71, { shadow: false });
-    if (ctx.lod !== 'low') for (const k of [-1, 1]) addCandle(interior, ctx, cx + k * (tw / 2 - 0.25), sy, az + 0.4, false);
-    ctx.nav?.rect(cx, az, tw / 2, 0.7);
-    ctx.nav?.spot({ kind: 'pray', x: cx, z: az + 1.5, yaw: Math.PI });
+    if (d.kind === 'guanyin') addGuanyin(g, ctx, statueH, 0, sy, -0.2);
+    else addKsitigarbha(g, ctx, statueH, 0, sy, -0.2);
+    mesh(g, new THREE.PlaneGeometry(tw * 0.9, 0.24), kit.textPlaque(d.han, '#f4d27a', '#7a1414', 512, 96), 0, o.y0 + 0.66, 0.71, { shadow: false });
+    mesh(g, new THREE.PlaneGeometry(tw * 0.9, 0.2), kit.textPlaque(d.vi, '#f4d27a', '#5a1010', 768, 96), 0, o.y0 + 0.38, 0.71, { shadow: false });
+    if (ctx.lod !== 'low') for (const k of [-1, 1]) addCandle(g, ctx, k * (tw / 2 - 0.25), sy, 0.4, false);
+    ctx.nav?.rect(sl.x, sl.z, tw / 2, 0.7, sl.ry);
+    const spot = at(0, 1.5);
+    ctx.nav?.spot({ kind: 'pray', x: spot.x, z: spot.z, yaw: sl.ry + Math.PI });
+    const face = at(0, -0.2);
+    const eye = at(0, 4.2);
     out.push({
       kind: d.kind,
-      face: new THREE.Vector3(cx, sy + statueH * 0.9, az - 0.2),
-      eye: new THREE.Vector3(cx * 0.55, o.y0 + 1.7, az + 4.2),
+      face: new THREE.Vector3(face.x, sy + statueH * 0.9, face.z),
+      // đứng lùi về phía giữa điện một chút để thấy cả bàn
+      eye: new THREE.Vector3(eye.x * 0.7, o.y0 + 1.7, eye.z),
     });
-  }
+  });
   return out;
 }
 
@@ -342,9 +366,10 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
   const { kit, style } = ctx;
   const P = style.palette;
   const low = ctx.lod === 'low';
-  const W = 8 + style.size * 2.4;
-  const D = W * 1.65;
-  const H = 5 + style.size * 0.4;
+  // Quy mô: ~11×17 m (am) → ~19×29 m (đại tự)
+  const W = 7 + style.size * 4;
+  const D = W * 1.55;
+  const H = 5 + style.size * 0.7;
   const y0 = 1.8;
   const gold = kit.gold(P.gold, 0.3);
 
@@ -450,7 +475,7 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
   }
   if (style.size >= 2) addSpire(g, ctx, 0, topY + 0.1, 0, 1.2);
 
-  const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.6, sideStatues: false });
+  const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.6, sideStatues: style.size >= 2 });
   return { ...f, width: W + 5, depth: D + 5, front: D / 2 + 2.5 + Math.round(y0 / 0.22) * 0.4 };
 }
 
@@ -460,8 +485,8 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
   const { kit, style } = ctx;
   const P = style.palette;
   const low = ctx.lod === 'low';
-  const Rr = 5 + style.size * 1.6; // bán kính tới đỉnh bát giác
-  const H = 4.4 + style.size * 0.4;
+  const Rr = 4.5 + style.size * 2.8; // bán kính tới đỉnh bát giác: ~7 m (am) → ~13 m (đại tự)
+  const H = 4.4 + style.size * 0.6;
   const y0 = 1.1;
   const sides = 8;
   const rot = Math.PI / sides;
@@ -528,7 +553,13 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
     band *= 0.6;
   }
 
-  const f = furnish(g, ctx, smoke, { y0, backZ: -apo, frontZ: apo, W: apo * 1.3, H, statueH: H * 0.55, sideStatues: false });
+  // Bàn thờ phụ áp hai cạnh chéo phía sau, quay vào giữa điện
+  const diagSlots = (): AltarSlot[] =>
+    [Math.PI * 1.25, Math.PI * 1.75].map((a) => {
+      const d = apo - 0.9;
+      return { x: Math.cos(a) * d, z: Math.sin(a) * d, ry: Math.atan2(-Math.cos(a), -Math.sin(a)), w: Math.min(2.4, sideLen - 0.8) };
+    });
+  const f = furnish(g, ctx, smoke, { y0, backZ: -apo, frontZ: apo, W: apo * 1.3, H, statueH: H * 0.55, sideStatues: style.size >= 2, altarSlots: diagSlots });
   let bell: Bell | undefined;
   if (!low) bell = addBell(f.interior, ctx, -apo * 0.72, y0, apo * 0.2, 0.7, Math.PI / 2);
   ctx.nav?.rect(-apo * 0.72, apo * 0.2, 0.2, 0.7);
@@ -541,8 +572,9 @@ function tibetanHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
   const { kit, style } = ctx;
   const P = style.palette;
   const low = ctx.lod === 'low';
+  // Quy mô: ~14×12 m (am) → ~22×20 m (đại tự)
   const W = 10 + style.size * 4;
-  const D = 9 + style.size * 2;
+  const D = 8 + style.size * 4;
   const H = 5 + style.size * 1.8;
   const y0 = 0.7;
   const t = 0.7; // tường dày kiểu tu viện Himalaya
