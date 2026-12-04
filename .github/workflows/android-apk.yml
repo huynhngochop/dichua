@@ -81,12 +81,54 @@ jobs:
           name: dichua-apk
           path: mobile/dichua-*.apk
           retention-days: 14
+
+  smoke:
+    # Thử thật trên máy ảo Android: cài APK, mở app, chạm vài lần, đọc logcat.
+    # App chết khi mở ⇒ job đỏ và KHÔNG đăng bản lên Releases.
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dichua-apk
+          path: apk
+      - name: Bật KVM cho máy ảo
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Mở app trên máy ảo Android 14 (dịch lệnh ARM sang x86)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/android-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-logs
+          path: smoke/
+          retention-days: 7
+
+  release:
+    needs: smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dichua-apk
       - name: Đăng bản thử lên Releases (tải thẳng trên điện thoại)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           TAG="test-$(echo "$GITHUB_REF_NAME" | tr '/' '-')"
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" dichua-*.apk --prerelease --target "$GITHUB_SHA" \
             --title "Bản thử $(TZ=Asia/Ho_Chi_Minh date +'%d/%m/%Y %H:%M') · $GITHUB_REF_NAME · ${GITHUB_SHA::7}" \
-            --notes "APK cài thử (Android, chip arm64). Mở file trên điện thoại → cho phép cài từ nguồn này → Cài đặt. Bản này dùng quảng cáo thử của Google và chưa ký bằng khoá thật nên chưa đưa lên Google Play được."
+            --notes "APK cài thử (Android, chip arm64), đã qua bài thử mở app trên máy ảo Android 14. Mở file trên điện thoại → cho phép cài từ nguồn này → Cài đặt. Bản này dùng quảng cáo thử của Google và chưa ký bằng khoá thật nên chưa đưa lên Google Play được."
