@@ -13,6 +13,9 @@ on:
     branches: [main, feat/mobile-app]
     paths: ['mobile/**', 'src/three/**', 'src/sim/**', 'src/lib/**', 'src/data/**', '.github/workflows/android-apk.yml']
 
+permissions:
+  contents: write # đăng APK lên trang Releases
+
 concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -78,3 +81,12 @@ jobs:
           name: dichua-apk
           path: mobile/dichua-*.apk
           retention-days: 14
+      - name: Đăng bản thử lên Releases (tải thẳng trên điện thoại)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="test-$(echo "$GITHUB_REF_NAME" | tr '/' '-')"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" dichua-*.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Bản thử $(TZ=Asia/Ho_Chi_Minh date +'%d/%m/%Y %H:%M') · $GITHUB_REF_NAME · ${GITHUB_SHA::7}" \
+            --notes "APK cài thử (Android, chip arm64). Mở file trên điện thoại → cho phép cài từ nguồn này → Cài đặt. Bản này dùng quảng cáo thử của Google và chưa ký bằng khoá thật nên chưa đưa lên Google Play được."
