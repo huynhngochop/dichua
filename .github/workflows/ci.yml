@@ -13,8 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      # Repo chưa có package-lock.json ⇒ npm ci không chạy được; dùng npm install
+      - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
       - name: Ngân sách dung lượng
