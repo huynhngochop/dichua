@@ -4,6 +4,7 @@ import { getUser } from '../lib/auth';
 import { claimDaily, donate, getAvatar, getInventory, onBalance, useItem, type Inventory } from '../lib/shop';
 import { MeditationMusic } from '../lib/music';
 import { ChantPlayer } from '../lib/chant';
+import { markDone, stamp } from '../lib/progress';
 import { fmt, h, icon, toast } from '../ui/dom';
 import { openModal, swatch } from '../ui/modal';
 import { chantPanel, openAvatar, openDonate, openShop } from '../ui/panels';
@@ -59,6 +60,7 @@ const temple: Page = async (el, { slug }) => {
       ),
     ),
   );
+  stamp(t.id, t.name);
   recordVisit(t).then((n) => (visitsEl.textContent = fmt(n))).catch(() => {});
   templeStats(t.id).then((st) => st && (incenseEl.textContent = fmt(st.incense_today))).catch(() => {});
   const bump = (e: HTMLElement, n = 1) => (e.textContent = fmt((parseInt(e.textContent!.replace(/\D/g, '')) || 0) + n));
@@ -252,6 +254,61 @@ const temple: Page = async (el, { slug }) => {
   const act = (ic: Parameters<typeof icon>[0], label: string, fn: () => void) =>
     h('button', { class: 'act', onclick: () => { startMusic(); fn(); }, title: label }, icon(ic), h('span', null, label));
   const prayerPanel = buildPrayerPanel(t.id);
+
+  // Công quả quét sân: nhận chổi → quét lá → hốt → bỏ thùng rác → trả chổi
+  const choreInfo = h('p', { class: 'muted' });
+  const cBtn = (label: string, fn: () => Promise<unknown>) => {
+    const b = h('button', { class: 'btn btn--ghost btn--sm' }, label);
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      void fn().finally(() => {
+        b.disabled = false;
+        drawChore();
+      });
+    });
+    return b;
+  };
+  const chorePanel = h('div', { class: 'panel prayers', hidden: true, role: 'dialog', 'aria-label': 'Công quả quét sân' });
+  let choreTimer = 0;
+  function drawChore(): void {
+    const c = scene.chores;
+    const st = c.status();
+    choreInfo.textContent = `Lá trên sân ${st.loose} · trong đống ${st.pile} · trên ky ${st.carried}`;
+    const btns =
+      c.phase === 'idle'
+        ? [cBtn('Nhận chổi', () => c.take())]
+        : [
+            cBtn('Quét lá', async () => {
+              if (!(await c.sweep())) toast('Sân đã sạch lá. Hốt đống lá rồi bỏ vào thùng rác nhé.');
+            }),
+            cBtn('Hốt lá', () => c.scoop()),
+            cBtn('Bỏ thùng rác', async () => {
+              const n = await c.dump();
+              if (n > 0) {
+                markDone('sweep');
+                toast(`Đã dọn ${n} chiếc lá. Công quả tròn đầy!`);
+              }
+            }),
+            cBtn('Trả chổi', () => c.giveBack()),
+          ];
+    chorePanel.replaceChildren(
+      h('div', { class: 'row row--between' }, h('h2', null, 'Công quả quét sân'), h('button', { class: 'iconbtn', 'aria-label': 'Đóng', onclick: () => toggleChores(false) }, icon('close'))),
+      choreInfo,
+      h('div', { class: 'row' }, ...btns),
+    );
+  }
+  function toggleChores(open = chorePanel.hidden): void {
+    chorePanel.hidden = !open;
+    clearInterval(choreTimer);
+    if (!open) return;
+    drawChore();
+    void go('court');
+    choreTimer = window.setInterval(() => {
+      if (!chorePanel.isConnected || chorePanel.hidden) return clearInterval(choreTimer);
+      const st = scene.chores.status();
+      choreInfo.textContent = `Lá trên sân ${st.loose} · trong đống ${st.pile} · trên ky ${st.carried}`;
+    }, 800);
+  }
   s.hud.append(
     h('div', { class: 'panel actions', role: 'toolbar', 'aria-label': 'Cúng dường' },
       act('incense', 'Thắp hương', () => void incense()),
@@ -267,6 +324,7 @@ const temple: Page = async (el, { slug }) => {
       act('pen', 'Tụng kinh', () => chantUi.show()),
       act('hall', 'Ngồi thiền', () => void arrive('sit')),
       act('pen', 'Lời nguyện', () => prayerPanel.toggle()),
+      act('people', 'Công quả', () => toggleChores()),
       act('map', 'Cửa hàng', () => void openShop('beads', (i) => (inv = i))),
       act('people', 'Nhân vật', () => myLook && void openAvatar(myLook, (a) => {
         myLook = a;
@@ -275,6 +333,7 @@ const temple: Page = async (el, { slug }) => {
       })),
     ),
     prayerPanel.el,
+    chorePanel,
     chantUi.el,
   );
 

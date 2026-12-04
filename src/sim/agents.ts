@@ -28,6 +28,8 @@ export interface Agent {
   stuckT: number;
   lastProgress: P2;
   replans: number;
+  /** Đang đứng nhường đường (giây còn lại) khi kẹt với người khác. */
+  waitT?: number;
   dest?: P2;
   /** Đang bước ra khỏi đồ vật (vừa đứng dậy khỏi bồ đoàn) — được phép đi qua ô bị chặn tới khi ra lối trống. */
   leaving?: boolean;
@@ -52,6 +54,7 @@ export function goTo(a: Agent, grid: NavGrid, dest: P2, opts: { yaw?: number; sn
   a.onArrive = opts.onArrive;
   a.dest = dest;
   a.replans = 0;
+  a.waitT = 0;
   a.leaving = !grid.walkable(a.x, a.z);
   if (!path) {
     a.path = [];
@@ -82,7 +85,9 @@ export function stepAgents(list: Agent[], grid: NavGrid, dt: number): void {
     }
     let vx = 0;
     let vz = 0;
-    if (a.pose === 'walk') {
+    if (a.pose === 'walk' && a.waitT && a.waitT > 0) {
+      a.waitT -= dt; // đứng nhường: không tự đi, chỉ bị đẩy tách ra
+    } else if (a.pose === 'walk') {
       if (a.path.length) {
         const n = a.path[0];
         const dx = n.x - a.x;
@@ -144,19 +149,21 @@ export function stepAgents(list: Agent[], grid: NavGrid, dt: number): void {
     if (vx * vx + vz * vz > 0.01) a.yaw += angleTo(a.yaw, Math.atan2(vx, vz)) * Math.min(1, dt * 7);
     else if (a.goalYaw !== undefined && a.pose !== 'walk') a.yaw += angleTo(a.yaw, a.goalYaw) * Math.min(1, dt * 4);
 
-    // Kẹt (bị người khác chắn lối lâu) ⇒ tìm đường lại, quá 3 lần thì dừng
-    if (a.pose === 'walk') {
+    // Kẹt (bị người khác chắn lối lâu): lần lẻ đứng nhường một quãng ngẫu nhiên (phá thế kẹt đối xứng
+    // ở khe hẹp), lần chẵn tìm đường lại; kẹt quá lâu (~15 s) thì thôi.
+    if (a.pose === 'walk' && !(a.waitT && a.waitT > 0)) {
       a.stuckT += dt;
       if (a.stuckT > 1.5) {
         const prog = Math.hypot(a.x - a.lastProgress.x, a.z - a.lastProgress.z);
         a.lastProgress = { x: a.x, z: a.z };
         a.stuckT = 0;
         if (prog < 0.25 && a.dest) {
-          if (++a.replans > 3) {
+          if (++a.replans > 8) {
             a.path = [];
             a.snap = undefined;
             arrive(a);
-          } else a.path = grid.findPath({ x: a.x, z: a.z }, a.dest) ?? [];
+          } else if (a.replans % 2) a.waitT = 0.5 + Math.random() * 1.5;
+          else a.path = grid.findPath({ x: a.x, z: a.z }, a.dest) ?? [];
         }
       }
     }
