@@ -4,3 +4,8 @@ dist
 .env.local
 .DS_Store
 supabase/.temp
+
+# app di động
+mobile/.expo
+mobile/android
+mobile/ios

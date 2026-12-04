@@ -49,3 +49,10 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 
 - Mọi bảng bật RLS (có test kiểm tra). Ghi lượt viếng chỉ qua RPC `record_visit` (chống spam 30 phút).
 - Nội dung người dùng (lời nguyện) luôn render bằng `textContent` qua `h()` — không `innerHTML`.
+
+## App di động (`mobile/`)
+
+- Expo + expo-gl + three.js; **dùng chung** `src/three` và `src/sim` với web. Không chép code dựng cảnh sang `mobile/`.
+- Code dùng chung không được đụng DOM/Vite: texture qua `makeSurface()` (`src/three/surface.ts`), engine qua `EngineHost`, cấu hình .glb qua `src/three/glbConfig.ts`. Không dùng `document`, `window`, `import.meta` trong `src/three`, `src/sim`.
+- CI job `mobile`: `tsc` + `expo export` (Metro gộp được code chung) + `scripts/mobile-size.mjs` (ngân sách bundle).
+- Banner quảng cáo cố định: trên menu dưới nếu màn có menu, không thì sát đáy.

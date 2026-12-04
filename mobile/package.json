@@ -1,0 +1,29 @@
+{
+  "name": "dichua-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "description": "Đi Chùa — app di động (Expo + expo-gl + three.js), dùng chung code dựng cảnh với bản web ở ../src",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "doctor": "expo install --check"
+  },
+  "dependencies": {
+    "@shopify/react-native-skia": "^2.0.0",
+    "expo": "~55.0.0",
+    "expo-gl": "~55.0.0",
+    "expo-status-bar": "~55.0.0",
+    "react": "19.2.0",
+    "react-native": "0.83.0",
+    "react-native-safe-area-context": "~5.6.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.0",
+    "@types/three": "0.170.0",
+    "typescript": "~5.9.0"
+  }
+}

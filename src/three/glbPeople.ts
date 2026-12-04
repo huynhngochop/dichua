@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Pose } from '../sim/agents';
 import type { Avatar } from '../sim/avatar';
 import type { PeopleView } from './people';
+import { GLB_URLS } from './glbConfig';
 
 /**
  * Chỗ cắm model người thật (.glb, ví dụ Ready Player Me / Mixamo).
@@ -12,10 +13,7 @@ import type { PeopleView } from './people';
  * nén bằng gltf-transform (meshopt/draco) và ≤ 2 MB mỗi file.
  * GLTFLoader chỉ được tải khi có cấu hình ⇒ bản mặc định không tốn thêm byte nào.
  */
-export const GLB_URLS = {
-  male: import.meta.env.VITE_AVATAR_MALE_GLB as string | undefined,
-  female: import.meta.env.VITE_AVATAR_FEMALE_GLB as string | undefined,
-};
+export { GLB_URLS };
 export const hasGlb = () => !!(GLB_URLS.male && GLB_URLS.female);
 
 interface Template {

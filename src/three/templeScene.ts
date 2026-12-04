@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Engine, addLights, addSky, type View } from './engine';
+import { addLights, addSky, type EngineHost, type View } from './engine';
 import { Kit } from './kit';
 import { createRng } from '../lib/rng';
 import { resolveStyle, type StyleOverrides } from './styles';
@@ -60,7 +60,7 @@ export interface TempleScene {
 const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer'];
 
 /** Dựng toàn cảnh một ngôi chùa: chánh điện + sân vườn + bầu trời + khách viếng. */
-export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: ViewName = 'gate', opts: { player?: Avatar | null } = {}): TempleScene {
+export function createTempleScene(engine: EngineHost, t: TempleSceneInput, startAt: ViewName = 'gate', opts: { player?: Avatar | null } = {}): TempleScene {
   const kit = new Kit();
   const style = resolveStyle(t.style, t);
   const nav = new NavRecorder();

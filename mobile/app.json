@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Đi Chùa",
+    "slug": "dichua",
+    "scheme": "dichua",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#120c09",
+    "android": {
+      "package": "com.huynhngochop.dichua",
+      "edgeToEdgeEnabled": true
+    },
+    "ios": {
+      "bundleIdentifier": "com.huynhngochop.dichua",
+      "supportsTablet": false
+    },
+    "plugins": []
+  }
+}

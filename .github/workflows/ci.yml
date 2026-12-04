@@ -20,6 +20,26 @@ jobs:
       - name: Ngân sách dung lượng
         run: npm run size
 
+  mobile:
+    # App di động (Expo + expo-gl + three.js) dùng chung code dựng cảnh ở src/
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Khớp phiên bản thư viện với Expo SDK
+        run: npx expo install --fix
+      - run: npx tsc --noEmit
+      - name: Gộp bundle Android (kiểm Metro đọc được code dùng chung)
+        run: npx expo export --platform android --output-dir dist
+      - name: Ngân sách dung lượng bundle
+        run: node ../scripts/mobile-size.mjs dist
+
   database:
     # Chạy migration + seed + kịch bản RPC (ví, mua, phước sương, RLS) trên Postgres thật
     runs-on: ubuntu-latest

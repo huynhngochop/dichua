@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeSurface } from './surface';
 
 /**
  * Kho vật liệu + texture dùng chung cho một scene.
@@ -70,10 +71,8 @@ export class Kit {
     const key = 'plaque:' + text + fg + bg;
     let m = this.mats.get(key) as THREE.MeshStandardMaterial | undefined;
     if (m) return m;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d')!;
+    const surf = makeSurface(w, h);
+    const g = surf.ctx;
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
     g.strokeStyle = fg;
@@ -89,7 +88,7 @@ export class Kit {
       g.font = `700 ${size}px "Noto Serif", "Times New Roman", serif`;
     }
     g.fillText(text, w / 2, h / 2 + 4);
-    const t = new THREE.CanvasTexture(c);
+    const t = surf.toTexture();
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     this.extra.push(t);
@@ -121,11 +120,9 @@ export class Kit {
     let t = this.texs.get(kind);
     if (t) return t;
     const S = kind === 'dot' ? 64 : 256;
-    const c = document.createElement('canvas');
-    c.width = c.height = S;
-    const g = c.getContext('2d')!;
-    paint(kind, g, S);
-    t = new THREE.CanvasTexture(c);
+    const surf = makeSurface(S, S);
+    paint(kind, surf.ctx, S);
+    t = surf.toTexture();
     t.colorSpace = kind === 'dot' ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;

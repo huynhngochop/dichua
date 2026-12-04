@@ -4,6 +4,9 @@ import { isDemo } from './lib/supabase';
 import { navigate, render } from './router';
 import { h, icon } from './ui/dom';
 import { setSound, soundOn } from './lib/audio';
+import { setGlbUrls } from './three/glbConfig';
+
+setGlbUrls({ male: import.meta.env.VITE_AVATAR_MALE_GLB as string | undefined, female: import.meta.env.VITE_AVATAR_FEMALE_GLB as string | undefined });
 
 const app = document.getElementById('app')!;
 const header = h('header', { class: 'topbar' });
