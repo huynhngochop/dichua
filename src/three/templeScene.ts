@@ -14,12 +14,29 @@ import { goTo, makeAgent, setPose, type Agent, type Pose } from '../sim/agents';
 import { randomPilgrim, sanitizeAvatar, type Avatar } from '../sim/avatar';
 import { createProceduralPeople, type PeopleView } from './people';
 import { createGlbPeople, hasGlb } from './glbPeople';
+import { createChoreTools, createLeaves } from './chores';
 
 export type ViewName = 'gate' | 'court' | 'garden' | 'hall' | 'inside' | 'guanyin' | 'ksitigarbha';
 /** Góc nhìn trong chánh điện: camera đứng yên, không xoay. */
 export const HALL_VIEWS: readonly ViewName[] = ['hall', 'inside', 'guanyin', 'ksitigarbha'];
 /** Việc người chơi làm sau khi đi tới đúng chỗ. */
 export type PlayerAct = 'offer' | 'donate' | 'kneel' | 'sit' | 'bow';
+
+/** Công quả quét sân: nhận chổi → quét lá thành đống → hốt → bỏ thùng rác → trả chổi. */
+export type ChorePhase = 'idle' | 'broom' | 'carry';
+export interface Chores {
+  readonly phase: ChorePhase;
+  /** Lá còn rải trên sân / trong đống / đang trên ky. */
+  status(): { loose: number; pile: number; carried: number };
+  take(): Promise<boolean>;
+  /** Đi tới chỗ nhiều lá gần nhất và quét dồn về đống; trả về số lá quét được (0 = sân đã sạch). */
+  sweep(): Promise<number>;
+  /** Đi tới đống lá và hốt lên ky. */
+  scoop(): Promise<number>;
+  /** Đổ lá trên ky vào thùng rác; trả về số lá đã đổ. */
+  dump(): Promise<number>;
+  giveBack(): Promise<boolean>;
+}
 
 export interface TempleSceneInput {
   slug: string;
@@ -57,6 +74,7 @@ export interface TempleScene {
   offerFruit(color?: number): void;
   lightLamp(): void;
   dropCoin(): void;
+  chores: Chores;
   dispose(): void;
   stats: { before: number; after: number };
 }
@@ -103,6 +121,24 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   const grid = nav.build(...garden.navBounds);
   const spots: Spot[] = nav.spots;
   const peopleRng = createRng(t.slug + ':people:' + Date.now());
+
+  // Lá rụng trên sân lát (chỉ ô đi được, không lên nền chánh điện)
+  const leafSpots: { x: number; z: number; y: number }[] = [];
+  const leafTarget = low ? 70 : 110 + style.size * 40;
+  const Y = garden.yard;
+  for (let k = 0; leafSpots.length < leafTarget && k < leafTarget * 20; k++) {
+    // lá rụng thành từng cụm dưới gió
+    const cx = ctx.rng.range(Y.x0 + 1, Y.x1 - 1);
+    const cz = ctx.rng.range(hall.front + 2, Y.z1 - 1);
+    for (let j = 0; j < 6 && leafSpots.length < leafTarget; j++) {
+      const lx = cx + ctx.rng.range(-1.2, 1.2);
+      const lz = cz + ctx.rng.range(-1.2, 1.2);
+      if (!grid.walkable(lx, lz) || grid.heightAt(lx, lz) > 0.3) continue;
+      leafSpots.push({ x: lx, z: lz, y: grid.heightAt(lx, lz) + (Math.abs(lx) < 1.7 ? 0.11 : 0.07) }); // lối giữa lát cao hơn sân
+    }
+  }
+  const leaves = createLeaves(engine.scene, kit, ctx.rng, ctx.updaters, leafSpots);
+  const tools = createChoreTools(engine.scene, kit);
   // Khách viếng theo quy mô chùa (chánh điện lớn đông người hơn)
   const npcMax = low ? 3 + style.size * 2 : 6 + style.size * 8;
   let view: PeopleView = createProceduralPeople(engine.scene, kit, npcMax + 22, engine.quality.shadows);
@@ -291,7 +327,115 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     sit: ['cushion'],
   };
 
+  // ───── Công quả quét sân ─────
+  let phase: ChorePhase = 'idle';
+  let carried = 0;
+  let swingUntil = 0;
+  let clock = 0;
+  /** Đi tới (x, z); resolve true khi tới nơi (hoặc false nếu không có đường / bị kẹt quá lâu). */
+  const walkTo = (x: number, z: number, yaw?: number) =>
+    new Promise<boolean>((resolve) => {
+      if (!player) return resolve(false);
+      const p = player;
+      release();
+      p.snap = undefined;
+      const dest = grid.walkable(x, z) ? { x, z } : grid.nearestFree(x, z, 3);
+      if (!dest) return resolve(false);
+      if (Math.hypot(p.x - dest.x, p.z - dest.z) < 0.4) {
+        if (yaw !== undefined) p.goalYaw = yaw;
+        return resolve(true);
+      }
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        resolve(ok);
+      };
+      const ok = goTo(p, grid, dest, { yaw, onArrive: (a) => finish(Math.hypot(a.x - dest.x, a.z - dest.z) < 1) });
+      if (!ok) return finish(false);
+      setTimeout(() => finish(Math.hypot(p.x - dest.x, p.z - dest.z) < 1), 25000);
+      if (!following) void api.follow();
+    });
+  const atBin = () => walkTo(garden.bin.x - 0.9, garden.bin.z + 0.2, Math.PI / 2);
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  // chổi / ky bám theo tay phải nhân vật
+  const fwd = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  updaters.push((_t, dt) => {
+    clock += dt;
+    const show = !!player && phase !== 'idle';
+    tools.broom.visible = show;
+    tools.pan.visible = show && carried > 0;
+    if (!show || !player) return;
+    fwd.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+    right.set(fwd.z, 0, -fwd.x);
+    const swing = clock < swingUntil ? Math.sin(clock * 9) * 0.55 : 0;
+    tools.broom.position.set(player.x, player.y, player.z).addScaledVector(right, -0.32).addScaledVector(fwd, 0.35 + swing * 0.25);
+    tools.broom.rotation.set(0.35, player.yaw, swing);
+    tools.pan.position.set(player.x, player.y + 0.62, player.z).addScaledVector(right, 0.3).addScaledVector(fwd, 0.3);
+    tools.pan.rotation.set(0, player.yaw, 0);
+    tools.heap.scale.setScalar(Math.min(1.6, 0.4 + carried / 40));
+    tools.heap.scale.y *= 0.4;
+  });
+
+  const chores: Chores = {
+    get phase() {
+      return phase;
+    },
+    status: () => ({ loose: leaves.loose(), pile: leaves.pile()?.n ?? 0, carried }),
+    take: async () => {
+      if (phase !== 'idle') return true;
+      if (!(await atBin())) return false;
+      setPose(player!, 'bow');
+      await wait(700);
+      setPose(player!, 'idle');
+      phase = 'broom';
+      return true;
+    },
+    sweep: async () => {
+      if (phase === 'idle' || !player) return 0;
+      const pile = leaves.pile();
+      const near = leaves.nearest(pile?.x ?? player.x, pile?.z ?? player.z);
+      if (!near) return 0;
+      if (!(await walkTo(near.x, near.z + 0.6, Math.PI))) return 0;
+      swingUntil = clock + 1.6;
+      const n = leaves.sweep(player.x, player.z - 0.4, 2.6);
+      await wait(1600);
+      return n;
+    },
+    scoop: async () => {
+      const pile = leaves.pile();
+      if (phase === 'idle' || !pile || !player) return 0;
+      if (!(await walkTo(pile.x, pile.z + 0.7, Math.PI))) return 0;
+      setPose(player, 'bow');
+      await wait(900);
+      const n = leaves.scoop();
+      carried += n;
+      setPose(player, 'idle');
+      return n;
+    },
+    dump: async () => {
+      if (!carried || !player) return 0;
+      if (!(await atBin())) return 0;
+      setPose(player, 'bow');
+      await wait(700);
+      setPose(player, 'idle');
+      const n = carried;
+      carried = 0;
+      return n;
+    },
+    giveBack: async () => {
+      if (phase === 'idle') return true;
+      if (!(await atBin())) return false;
+      phase = 'idle';
+      carried = 0;
+      return true;
+    },
+  };
+
   const api: TempleScene = {
+    chores,
     views,
     available,
     stats,

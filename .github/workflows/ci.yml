@@ -35,6 +35,8 @@ jobs:
       - name: Khớp phiên bản thư viện với Expo SDK
         run: npx expo install --fix
       - run: npx tsc --noEmit
+      - name: Phiên bản gói Expo (để dò lệch phiên bản)
+        run: npm ls expo expo-asset expo-audio expo-file-system expo-keep-awake --depth=2 || true
       - name: Gộp bundle Android (kiểm Metro đọc được code dùng chung)
         run: npx expo export --platform android --output-dir dist
       - name: Ngân sách dung lượng bundle

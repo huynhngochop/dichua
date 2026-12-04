@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { createTempleScene, type PlayerAct, type TempleScene, type ViewName } from '../../../src/three/templeScene';
+import { createTempleScene, type ChorePhase, type PlayerAct, type TempleScene, type ViewName } from '../../../src/three/templeScene';
 import { getAvatar, getInventory, donate, useItem, type Inventory } from '../../../src/lib/shop';
 import { addPrayer, getPrayers, offer, recordVisit } from '../../../src/lib/api';
 import { markDone, stamp } from '../../../src/lib/progress';
@@ -49,6 +49,32 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [inv, setInv] = useState<Inventory>({});
   const [busy, setBusy] = useState(false);
+  const [chore, setChore] = useState<{ open: boolean; phase: ChorePhase; loose: number; pile: number; carried: number; busy: boolean }>({ open: false, phase: 'idle', loose: 0, pile: 0, carried: 0, busy: false });
+
+  // cập nhật số lá khi đang làm công quả
+  useEffect(() => {
+    if (!chore.open) return;
+    const id = setInterval(() => {
+      const c = sceneRef.current?.chores;
+      if (c) setChore((v) => ({ ...v, phase: c.phase, ...c.status() }));
+    }, 800);
+    return () => clearInterval(id);
+  }, [chore.open]);
+
+  const choreDo = async (step: 'take' | 'sweep' | 'scoop' | 'dump' | 'giveBack') => {
+    const c = sceneRef.current?.chores;
+    if (!c) return;
+    setChore((v) => ({ ...v, busy: true }));
+    const r = await c[step]();
+    setChore((v) => ({ ...v, busy: false, phase: c.phase, ...c.status() }));
+    if (step === 'take' && !r) toast('Không tới được chỗ để chổi, bạn thử lại nhé.');
+    if (step === 'sweep' && r === 0) toast('Sân đã sạch lá. Hốt đống lá rồi bỏ vào thùng rác nhé.');
+    if (step === 'dump' && typeof r === 'number' && r > 0) {
+      markDone('sweep');
+      toast(`Đã dọn ${r} chiếc lá. Công quả tròn đầy!`);
+    }
+    if (step === 'giveBack' && r) setChore((v) => ({ ...v, open: false }));
+  };
 
   useEffect(() => {
     void getInventory().then(setInv).catch(() => {});
@@ -195,6 +221,7 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
     { label: 'Thiền', run: () => openRitual('meditate') },
     { label: 'Phước sương', run: () => setSheet('donate') },
     { label: 'Lời nguyện', run: () => setSheet('prayer') },
+    { label: 'Công quả', run: () => { setChore((v) => ({ ...v, open: true })); void go('court'); } },
   ];
 
   const offerables = CATALOG.filter((i) => i.consumable && (inv[i.id] ?? 0) > 0);
@@ -232,6 +259,29 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
       </View>
 
       <View style={s.bottom}>
+        {chore.open && (
+          <View style={s.chore} accessibilityLabel="Công quả quét sân">
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={[s.name, { flex: 1 }]}>Công quả quét sân</Text>
+              <Pressable onPress={() => setChore((v) => ({ ...v, open: false }))} style={{ padding: 8 }} accessibilityRole="button" accessibilityLabel="Đóng công quả">
+                <Text style={{ color: C.ink, fontSize: 20 }}>×</Text>
+              </Pressable>
+            </View>
+            <Text style={k.muted}>{`Lá trên sân ${chore.loose} · trong đống ${chore.pile} · trên ky ${chore.carried}`}</Text>
+            <View style={s.choreBtns}>
+              {chore.phase === 'idle' ? (
+                <Btn label="1. Nhận chổi" small onPress={() => void choreDo('take')} disabled={chore.busy} />
+              ) : (
+                <>
+                  <Btn label="Quét lá" small onPress={() => void choreDo('sweep')} disabled={chore.busy || chore.loose === 0} />
+                  <Btn label="Hốt lá" small onPress={() => void choreDo('scoop')} disabled={chore.busy || chore.pile === 0} />
+                  <Btn label="Bỏ thùng rác" small onPress={() => void choreDo('dump')} disabled={chore.busy || chore.carried === 0} />
+                  <Btn label="Trả chổi" small kind="ghost" onPress={() => void choreDo('giveBack')} disabled={chore.busy} />
+                </>
+              )}
+            </View>
+          </View>
+        )}
         {!standing && (
           <Pressable onPress={() => { sceneRef.current?.standUp(); setStanding(true); }} style={s.stand} accessibilityRole="button">
             <Text style={s.standT}>Đứng dậy</Text>
@@ -351,4 +401,6 @@ const s = StyleSheet.create({
   prayer: { minHeight: 90, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, color: C.ink, padding: 12, fontSize: 16, textAlignVertical: 'top' },
   pItem: { padding: 10, borderRadius: 10, backgroundColor: C.panel, gap: 2 },
   pName: { color: C.gold, fontWeight: '700', fontSize: 13 },
+  chore: { margin: 10, marginBottom: 0, padding: 12, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.gold, gap: 6 },
+  choreBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

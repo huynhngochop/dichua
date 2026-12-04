@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { addHipRoof, addSpire } from './roofs';
 import { addGuanyin } from './statue';
-import { box, cyl, group, mesh, sph, tube, type BuildCtx } from './ctx';
+import { box, cone, cyl, group, mesh, sph, tube, type BuildCtx } from './ctx';
 import {
-  addBell, addChedi, addLotusPond, addPagodaTower, addPrayerFlags, addPrayerWheels, addRedLantern,
+  addBell, addChedi, addKoiPond, addPagodaTower, addPrayerFlags, addPrayerWheels, addRedLantern,
   addStoneLantern, addStupa, plantTrees, scatterRocks, type Bell, type TreeSpot,
 } from './props';
 import type { HallInfo } from './halls';
 
-interface Rect { x0: number; x1: number; z0: number; z1: number }
+export interface Rect { x0: number; x1: number; z0: number; z1: number }
 const inside = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
 
 export interface GardenInfo {
@@ -19,6 +19,10 @@ export interface GardenInfo {
   bell?: Bell;
   courtMidZ: number;
   courtW: number;
+  /** Sân lát (world) — nơi lá rụng và làm công quả quét sân. */
+  yard: Rect;
+  /** Thùng rác + giá chổi công quả (world): chỗ đứng nhận/trả chổi và đổ lá. */
+  bin: { x: number; z: number };
 }
 
 // ───────────────────────── Cổng ─────────────────────────
@@ -127,6 +131,7 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   const courtW = Math.max(hall.width + 8, 22 + size * 6);
   const groundR = 70 + size * 22;
   const keep: Rect[] = [];
+  let pondRect: Rect | null = null;
 
   // Nền đất + sân lát + lối đi
   mesh(parent, new THREE.CircleGeometry(groundR, low ? 32 : 64), kit.std(P.ground, { map: 'grass', repeat: groundR / 3, rough: 1 }), 0, 0, 0, { rx: -Math.PI / 2, shadow: false });
@@ -159,14 +164,16 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
 
   // Hồ sen + Quan Âm
   if (style.pond) {
-    const rx = 4 + size * 1.5;
-    const rz = 3 + size;
-    const px = -(courtW / 2 - rx - 1.5);
-    addLotusPond(parent, ctx, px, courtMidZ, rx, rz);
-    nav?.ellipse(px, courtMidZ, rx + 0.5, rz + 0.5);
-    nav?.spot({ kind: 'view', x: px + rx + 1.4, z: courtMidZ, yaw: -Math.PI / 2 });
-    nav?.spot({ kind: 'view', x: px, z: courtMidZ + rz + 1.4, yaw: Math.PI });
-    if (style.extras.includes('guanyin')) {
+    // Ao lớn nằm ngoài sân lát (bên trái), thành đá sát mép sân để khách đứng ngắm cá
+    const rx = 6 + size * 2;
+    const rz = 4.5 + size * 1.3;
+    const px = -(courtW / 2 + rx + 1.2);
+    const guanyin = style.extras.includes('guanyin');
+    pondRect = addKoiPond(parent, ctx, px, courtMidZ, rx, rz, guanyin).bounds;
+    keep.push(pondRect);
+    nav?.spot({ kind: 'view', x: -(courtW / 2 - 0.8), z: courtMidZ, yaw: -Math.PI / 2 });
+    nav?.spot({ kind: 'view', x: -(courtW / 2 - 0.8), z: courtMidZ + rz * 0.6, yaw: -Math.PI / 2 });
+    if (guanyin) {
       mesh(parent, cyl(1, 1.2, 0.8, 16), kit.std(P.stone, { map: 'stone' }), px, 0.4, courtMidZ);
       addGuanyin(parent, ctx, 3.4, px, 0.8, courtMidZ, Math.PI / 2);
     }
@@ -194,6 +201,21 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
     addStupa(parent, ctx, tx, courtMidZ, sc);
     nav?.rect(tx, courtMidZ, 1.6 * sc, 1.6 * sc);
     towerSpot(tx, 1.6 * sc);
+  }
+
+  // Góc công quả: thùng rác + giá chổi ở góc sân phía cổng (bên phải)
+  const bin = { x: courtW / 2 - 1.4, z: gateZ - 2.2 };
+  {
+    const wood = kit.std(0x6b4a2c, { rough: 0.8, map: low ? undefined : 'wood' });
+    mesh(parent, cyl(0.38, 0.32, 0.8, 12), kit.std(0x3f5a3a, { rough: 0.6 }), bin.x, 0.4, bin.z);
+    mesh(parent, cyl(0.4, 0.4, 0.05, 12), kit.std(0x2e4230, { rough: 0.6 }), bin.x, 0.82, bin.z);
+    mesh(parent, box(0.9, 1.1, 0.08), wood, bin.x + 0.9, 0.55, bin.z - 0.3);
+    for (const k of [-0.25, 0, 0.25]) {
+      mesh(parent, cyl(0.018, 0.022, 1.2, 5), kit.std(0xb89a5a), bin.x + 0.9 + k, 0.62, bin.z - 0.22, { rz: 0.08 });
+      mesh(parent, cone(0.12, 0.35, 6), kit.std(0x8a6a34, { rough: 1 }), bin.x + 0.9 + k, 0.12, bin.z - 0.22, { rx: Math.PI });
+    }
+    nav?.circle(bin.x, bin.z, 0.45);
+    nav?.rect(bin.x + 0.9, bin.z - 0.3, 0.5, 0.15);
   }
 
   let bell: Bell | undefined;
@@ -268,7 +290,12 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   // Hàng cây hai bên sân (cân đối)
   const rowKind = style.trees[0] === 'bamboo' ? 'bamboo' : style.trees[0] === 'palm' ? 'palm' : 'cypress';
   for (let i = 0; i < Math.floor(court / 6); i++) {
-    for (const s of [-1, 1]) spots.push({ kind: rowKind, x: s * (courtW / 2 + 2), z: hall.front + 3 + i * 6, s: 1, ry: i });
+    for (const s of [-1, 1]) {
+      const x = s * (courtW / 2 + 2);
+      const z = hall.front + 3 + i * 6;
+      if (pondRect && inside(pondRect, x, z, 1)) continue; // không trồng vào ao
+      spots.push({ kind: rowKind, x, z, s: 1, ry: i });
+    }
   }
   plantTrees(parent, ctx, spots);
   const navBounds: [number, number, number, number] = [-(courtW / 2 + 16), yard.z0 - 8, courtW / 2 + 16, gateZ + 20];
@@ -292,6 +319,6 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   parent.add(hills);
   mesh(parent, new THREE.CircleGeometry(groundR + 120, 24), kit.std(P.ground, { rough: 1 }), 0, -0.05, 0, { rx: -Math.PI / 2, shadow: false });
 
-  return { navBounds, gateZ, groundR, bell, courtMidZ, courtW };
+  return { navBounds, gateZ, groundR, bell, courtMidZ, courtW, yard, bin };
 }
 
