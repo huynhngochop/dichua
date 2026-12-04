@@ -4,8 +4,9 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Lịch sử đo (Hermes bytecode): 3770 KB khung 3D ban đầu → 4029 KB đủ màn + âm thanh tổng hợp
-// → + supabase-js (đồng bộ ví / túi đồ với web). Ngân sách = đo thực + ~5% đệm; tăng phải có lý do trong PR.
-const BUDGET_KB = { js: 4500, asset: 300 };
+// → 4700 KB khi thêm supabase-js + react-native-url-polyfill (đồng bộ ví / túi đồ với web; URL của RN thiếu setter
+// mà supabase-js cần). Ngân sách = đo thực + ~5% đệm; tăng phải có lý do trong PR.
+const BUDGET_KB = { js: 4950, asset: 300 };
 
 const root = process.argv[2] ?? 'mobile/dist';
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
