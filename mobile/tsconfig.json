@@ -17,6 +17,9 @@
       ],
       "three/addons/*": [
         "./node_modules/@types/three/examples/jsm/*"
+      ],
+      "@supabase/supabase-js": [
+        "./node_modules/@supabase/supabase-js"
       ]
     }
   },

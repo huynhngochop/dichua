@@ -1,72 +1,83 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DEMO_SECTS, DEMO_TEMPLES } from '../../../src/data/demo';
+import { holyName, toLunar, yearName } from '../../../src/lib/lunar';
+import { passport } from '../../../src/lib/progress';
 import type { Sect, Temple } from '../../../src/types';
-import { C, TOUCH } from '../theme';
-import { AdBanner } from '../ui/AdBanner';
+import { useBalance } from '../state';
+import { C } from '../theme';
+import { Balance, Btn, Card, Chip, ChipRow, Header, k } from '../ui/kit';
 
 const SIZE_LABEL: Record<1 | 2 | 3, string> = { 1: 'Am · tiểu tự', 2: 'Trung tự', 3: 'Đại tự' };
 
-/** Chọn tông rồi chọn chùa (dữ liệu mẫu; nối Supabase ở bước sau). */
-export function HomeScreen({ onOpen, insets }: { onOpen: (t: Temple, s: Sect) => void; insets: { top: number; bottom: number } }) {
-  const [sectId, setSectId] = useState(DEMO_SECTS[0]?.id ?? '');
+/** Tab Chùa: hôm nay âm lịch, lối tắt tụng kinh / thiền, chọn tông rồi chọn chùa. */
+export function HomeScreen({ sectStyle, onOpen, onChant, onMeditate, top }: {
+  sectStyle: string;
+  onOpen: (t: Temple, s: Sect) => void;
+  onChant: () => void;
+  onMeditate: () => void;
+  top: number;
+}) {
+  const balance = useBalance();
+  const [sectId, setSectId] = useState(DEMO_SECTS.find((s) => s.style === sectStyle)?.id ?? DEMO_SECTS[0]?.id ?? '');
   const sect = DEMO_SECTS.find((s) => s.id === sectId) ?? DEMO_SECTS[0];
   const temples = useMemo(() => DEMO_TEMPLES.filter((t) => t.sect_id === sectId).sort((a, b) => b.size - a.size), [sectId]);
+  const stamps = useMemo(() => new Set(passport().map((p) => p.templeId)), [sectId]);
+
+  const now = new Date();
+  const l = toLunar(now.getDate(), now.getMonth() + 1, now.getFullYear());
+  const holy = holyName(l);
+
+  const head = (
+    <View>
+      <Card style={s.today}>
+        <Text style={s.lunar}>{`${l.day}/${l.month}${l.leap ? ' nhuận' : ''} âm lịch · năm ${yearName(l.year)}`}</Text>
+        <Text style={k.body}>{holy ? `Hôm nay là ${holy}. Ngày lành để đi chùa.` : 'Một ngày an lành để viếng chùa, thắp nén hương.'}</Text>
+        <View style={s.quick}>
+          <Btn label="Tụng kinh" kind="red" small onPress={onChant} style={{ flex: 1 }} />
+          <Btn label="Ngồi thiền" kind="red" small onPress={onMeditate} style={{ flex: 1 }} />
+        </View>
+      </Card>
+      <Text style={s.label}>Tông phái</Text>
+      <ChipRow>
+        {DEMO_SECTS.map((x) => <Chip key={x.id} label={x.name} on={x.id === sectId} onPress={() => setSectId(x.id)} />)}
+      </ChipRow>
+      {sect ? <Text style={[k.muted, { paddingHorizontal: 16, marginTop: 8 }]}>{sect.short_desc}</Text> : null}
+    </View>
+  );
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <Text style={s.h1} accessibilityRole="header">Đi Chùa</Text>
-      <Text style={s.sub}>Chọn tông phái rồi chọn ngôi chùa để vào viếng</Text>
-      <FlatList
-        horizontal
-        data={DEMO_SECTS}
-        keyExtractor={(x) => x.id}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.chips}
-        style={s.chipRow}
-        renderItem={({ item }) => {
-          const on = item.id === sectId;
-          return (
-            <Pressable onPress={() => setSectId(item.id)} style={[s.chip, on && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-              <Text style={[s.chipT, on && s.chipTOn]}>{item.name}</Text>
-            </Pressable>
-          );
-        }}
-      />
-      {sect ? <Text style={s.desc}>{sect.short_desc}</Text> : null}
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <Header title="Đi Chùa" sub="Chọn ngôi chùa để vào viếng" top={top} right={<Balance value={balance} />} />
       <FlatList
         data={temples}
         keyExtractor={(x) => x.id}
-        contentContainerStyle={s.list}
+        ListHeaderComponent={head}
+        ListHeaderComponentStyle={{ marginBottom: 12 }}
+        contentContainerStyle={{ paddingBottom: 16 }}
+        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         renderItem={({ item }) => (
-          <Pressable onPress={() => sect && onOpen(item, sect)} style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`Vào ${item.name}`}>
+          <Pressable onPress={() => sect && onOpen(item, sect)} style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`Vào ${item.name}${stamps.has(item.id) ? ', đã có dấu hộ chiếu' : ''}`}>
             <View style={{ flex: 1 }}>
               <Text style={s.cardT}>{item.name}</Text>
-              <Text style={s.cardM}>{SIZE_LABEL[item.size]} · {item.province}</Text>
+              <Text style={k.muted}>{SIZE_LABEL[item.size]} · {item.province}</Text>
             </View>
-            <Text style={s.go}>Vào chùa</Text>
+            {stamps.has(item.id) ? <Text style={s.stamp}>Đã viếng</Text> : null}
+            <Text style={s.go}>›</Text>
           </Pressable>
         )}
       />
-      <AdBanner bottomInset={insets.bottom} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  h1: { color: C.gold, fontSize: 30, fontWeight: '700', paddingHorizontal: 20, paddingTop: 12, fontFamily: 'serif' },
-  sub: { color: C.muted, fontSize: 14, paddingHorizontal: 20, marginTop: 4 },
-  chipRow: { flexGrow: 0, marginTop: 14 },
-  chips: { paddingHorizontal: 16, gap: 8 },
-  chip: { minHeight: TOUCH, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, justifyContent: 'center' },
-  chipOn: { backgroundColor: C.gold, borderColor: C.gold },
-  chipT: { color: C.ink, fontWeight: '600' },
-  chipTOn: { color: '#17110d' },
-  desc: { color: C.muted, fontSize: 13, paddingHorizontal: 20, marginTop: 10 },
-  list: { padding: 16, gap: 10 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, minHeight: 72 },
+  today: { marginHorizontal: 16, gap: 6 },
+  lunar: { color: C.gold, fontWeight: '700', fontSize: 15 },
+  quick: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  label: { color: C.ink, fontWeight: '700', fontSize: 16, paddingHorizontal: 16, marginTop: 18, marginBottom: 8 },
+  card: { marginHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, minHeight: 72 },
   cardT: { color: C.ink, fontSize: 17, fontWeight: '700' },
-  cardM: { color: C.muted, fontSize: 13, marginTop: 2 },
-  go: { color: C.gold, fontWeight: '700' },
+  stamp: { color: '#f2a6b8', fontSize: 12, fontWeight: '700', borderWidth: 1, borderColor: '#f2a6b8', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, transform: [{ rotate: '-6deg' }] },
+  go: { color: C.gold, fontSize: 28 },
 });

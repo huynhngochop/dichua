@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { CATALOG, CATEGORY_LABEL, type CatalogItem, type ItemCategory } from '../../../src/data/catalog';
+import { buy, getInventory, getShop, type Inventory } from '../../../src/lib/shop';
+import { errText, toast, useBalance } from '../state';
+import { C } from '../theme';
+import { Balance, Btn, Chip, ChipRow, Header, k } from '../ui/kit';
+
+const CATS: ItemCategory[] = ['flower', 'fruit', 'lamp', 'outfit', 'beads', 'bracelet'];
+export const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+
+/** Tab Cửa hàng: lễ vật (dùng 1 lần ở chùa), trang phục và chuỗi hạt (mặc/đeo lâu dài). */
+export function ShopScreen({ top, initial }: { top: number; initial?: ItemCategory }) {
+  const balance = useBalance();
+  const [cat, setCat] = useState<ItemCategory>(initial ?? 'flower');
+  const [items, setItems] = useState<CatalogItem[]>(CATALOG);
+  const [inv, setInv] = useState<Inventory>({});
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getShop().then(setItems).catch(() => {});
+    void getInventory().then(setInv).catch(() => {});
+  }, []);
+
+  const list = useMemo(() => items.filter((i) => i.category === cat), [items, cat]);
+
+  const doBuy = async (it: CatalogItem, qty: number) => {
+    setBusy(it.id);
+    try {
+      const r = await buy(it.id, qty);
+      setInv((v) => ({ ...v, [it.id]: r.qty }));
+      toast(it.consumable ? `Đã mua ${qty} ${it.name.toLowerCase()} — dâng ở chùa trong mục Lễ vật` : `Đã mua ${it.name} — mặc/đeo trong mục Cá nhân`);
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <Header title="Cửa hàng" sub="Đổi điểm Liên Hoa lấy lễ vật và trang phục" top={top} right={<Balance value={balance} />} />
+      <ChipRow>
+        {CATS.map((c) => <Chip key={c} label={CATEGORY_LABEL[c]} on={c === cat} onPress={() => setCat(c)} />)}
+      </ChipRow>
+      <FlatList
+        data={list}
+        keyExtractor={(x) => x.id}
+        contentContainerStyle={{ padding: 16, gap: 10 }}
+        renderItem={({ item }) => {
+          const have = inv[item.id] ?? 0;
+          const owned = !item.consumable && (item.free || have > 0);
+          return (
+            <View style={s.row}>
+              <View style={[s.sw, { backgroundColor: hex(item.color) }]} accessibilityElementsHidden />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.t}>{item.name}</Text>
+                <Text style={k.muted}>{item.desc}</Text>
+                <Text style={s.price}>{item.free ? 'Miễn phí' : `❀ ${item.price}`}{item.consumable && have ? ` · đang có ${have}` : ''}</Text>
+              </View>
+              {owned ? (
+                <Text style={s.own}>Đã có</Text>
+              ) : item.consumable ? (
+                <View style={{ gap: 6 }}>
+                  <Btn label="Mua 1" small onPress={() => void doBuy(item, 1)} disabled={busy !== null || balance < item.price} />
+                  <Btn label="Mua 5" small kind="ghost" onPress={() => void doBuy(item, 5)} disabled={busy !== null || balance < item.price * 5} />
+                </View>
+              ) : (
+                <Btn label="Mua" small onPress={() => void doBuy(item, 1)} disabled={busy !== null || balance < item.price} />
+              )}
+            </View>
+          );
+        }}
+      />
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line },
+  sw: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: C.gold },
+  t: { color: C.ink, fontSize: 15, fontWeight: '700' },
+  price: { color: C.gold, fontWeight: '700', marginTop: 2 },
+  own: { color: C.muted, fontWeight: '600' },
+});
