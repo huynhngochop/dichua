@@ -14,6 +14,7 @@
   "dependencies": {
     "@shopify/react-native-skia": "2.4.18",
     "expo": "~55.0.0",
+    "expo-asset": "~55.0.20",
     "expo-audio": "~55.0.0",
     "expo-file-system": "~55.0.0",
     "expo-gl": "~55.0.0",
@@ -30,5 +31,8 @@
     "@types/three": "0.170.0",
     "babel-preset-expo": "~55.0.0",
     "typescript": "~5.9.0"
+  },
+  "overrides": {
+    "expo-asset": "~55.0.20"
   }
 }
