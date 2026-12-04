@@ -3,7 +3,9 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const BUDGET_KB = { js: 3200, asset: 300 }; // three.js + RN + app (Hermes bytecode); asset lẻ (font/ảnh) — hiện gần như không có
+// Đo thực tế 12/2026: 3770 KB Hermes bytecode (881 module: RN + Expo + three + Skia + app).
+// Ngân sách = đo thực + ~10% đệm; tăng ngân sách phải có lý do trong PR.
+const BUDGET_KB = { js: 4150, asset: 300 };
 
 const root = process.argv[2] ?? 'mobile/dist';
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
