@@ -62,7 +62,8 @@ Sao `mobile/.env.example` thành `mobile/.env` và điền `EXPO_PUBLIC_SUPABASE
 
 Workflow **Android APK** (`.github/workflows/android-apk.yml`) tự chạy khi code app hoặc code dùng chung thay đổi; cũng bấm tay được bằng Run workflow. APK nằm ở mục Artifacts của lần chạy (giữ 14 ngày).
 
-- Chỉ build cho arm64 (gần như mọi điện thoại Android hiện nay). R8 thu gọn mã và bỏ tài nguyên thừa. Dung lượng APK ghi ở Summary.
+- Chỉ build cho arm64 (gần như mọi điện thoại Android hiện nay). R8 thu gọn mã và bỏ tài nguyên thừa. Dung lượng APK ghi ở Summary; lần đo 12/2026 là 36,9 MB. Phần nặng nhất là thư viện native: Skia (vẽ texture), Hermes/React Native, Google Mobile Ads.
+- `scripts/android-kotlin-compat.gradle`: Google Mobile Ads 25.x biên dịch bằng Kotlin 2.3, còn Expo 55 dùng 2.1. Script cho trình biên dịch bỏ qua kiểm tra phiên bản metadata. Bỏ script khi Expo nâng Kotlin.
 - Secrets tuỳ chọn: Supabase, AdMob và khoá ký `ANDROID_KEYSTORE_BASE64` / `_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`. Chưa có khoá ký thì APK ký bằng khoá debug: cài thử được, chưa đưa lên Google Play được.
 - Lên Google Play cần file AAB (`./gradlew bundleRelease`) ký bằng khoá thật.
 
