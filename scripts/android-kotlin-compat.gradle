@@ -1,0 +1,10 @@
+// Google Mobile Ads SDK mới được biên dịch bằng Kotlin 2.3, còn Expo SDK 55 dùng Kotlin 2.1:
+// cho trình biên dịch Kotlin đọc metadata mới hơn (chỉ là kiểm tra phiên bản, không đổi mã sinh ra).
+// Dùng: ./gradlew --init-script ../../scripts/android-kotlin-compat.gradle …  (bỏ khi Expo nâng Kotlin ≥ 2.3)
+allprojects {
+  tasks.configureEach { t ->
+    if (t.class.name.contains('KotlinCompile') && t.hasProperty('compilerOptions')) {
+      t.compilerOptions.freeCompilerArgs.add('-Xskip-metadata-version-check')
+    }
+  }
+}
