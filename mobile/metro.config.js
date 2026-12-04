@@ -9,6 +9,12 @@ const shared = path.resolve(projectRoot, '../src');
 const config = getDefaultConfig(projectRoot);
 config.watchFolders = [shared];
 config.resolver.nodeModulesPaths = [path.resolve(projectRoot, 'node_modules')];
-config.resolver.disableHierarchicalLookup = true;
+// Code ở ../src import 'three' phải trỏ về đúng 1 bản trong mobile/node_modules
+// (2 bản three ⇒ instanceof sai, bundle phình). Không tắt hierarchical lookup vì
+// package Expo cần tìm node_modules lồng nhau (expo/node_modules/expo-asset…).
+config.resolver.resolveRequest = (context, name, platform) => {
+  const ctx = name === 'three' || name.startsWith('three/') ? { ...context, originModulePath: path.join(projectRoot, 'index.ts') } : context;
+  return context.resolveRequest(ctx, name, platform);
+};
 
 module.exports = config;

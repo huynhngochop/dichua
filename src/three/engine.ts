@@ -32,6 +32,8 @@ export interface CameraRig {
   target: THREE.Vector3;
   minDistance: number;
   maxDistance: number;
+  /** Góc nghiêng tối đa (rad, 0 = nhìn thẳng từ trên xuống). */
+  maxPolarAngle: number;
   enablePan: boolean;
   update(): unknown;
   dispose(): void;
