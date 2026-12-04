@@ -3,11 +3,12 @@ import { AppState, BackHandler, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { setSurfaceFactory } from '../src/three/surface';
-import { DEMO_SECTS, DEMO_TEMPLES } from '../src/data/demo';
+import { getSects, getTemplesBySect } from '../src/lib/api';
 import type { ItemCategory } from '../src/data/catalog';
 import type { QuestId } from '../src/data/quests';
 import { claimDaily, getQuestState, onBalance } from '../src/lib/shop';
-import { initAuth } from '../src/lib/auth';
+import { getUser, initAuth, onAuth } from '../src/lib/auth';
+import { isDemo } from '../src/lib/supabase';
 import type { Sect, Temple } from '../src/types';
 import { skiaSurfaceFactory } from './app/gl/skiaSurface';
 import { flushStorage } from './app/lib/storage';
@@ -36,15 +37,18 @@ type Overlay =
   | { kind: 'sources' };
 
 /** Chùa gợi ý cho nhiệm vụ: chùa lớn nhất của tông người dùng chọn. */
-function suggestedTemple(style: string): { temple: Temple; sect: Sect } | null {
-  const sect = DEMO_SECTS.find((s) => s.style === style) ?? DEMO_SECTS[0];
-  const temple = DEMO_TEMPLES.filter((t) => t.sect_id === sect?.id).sort((a, b) => b.size - a.size)[0];
-  return sect && temple ? { temple, sect } : null;
+async function suggestedTemple(style: string): Promise<{ temple: Temple; sect: Sect } | null> {
+  const sects = await getSects();
+  const sect = sects.find((s) => s.style === style) ?? sects[0];
+  if (!sect) return null;
+  const temple = (await getTemplesBySect(sect.id)).sort((a, b) => b.size - a.size)[0];
+  return temple ? { temple, sect } : null;
 }
 
 function Root() {
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState(getProfile());
+  const [authed, setAuthed] = useState<boolean | null>(isDemo ? true : null);
   const [tab, setTab] = useState<Tab>('chua');
   const [shopCat, setShopCat] = useState<ItemCategory | undefined>();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -66,14 +70,20 @@ function Root() {
   }, [done.length, tab, walletTick]);
 
   useEffect(() => {
-    void initAuth();
-    if (getProfile()) {
-      void claimDaily()
-        .then((w) => w.gift > 0 && toast(`Quà hôm nay: +${w.gift} điểm Liên Hoa`))
-        .catch(() => {});
-    }
+    const off = onAuth((u) => setAuthed(isDemo || !!u));
+    void initAuth().then(() => {
+      setAuthed(isDemo || !!getUser());
+      if (getProfile() && (isDemo || getUser())) {
+        void claimDaily()
+          .then((w) => w.gift > 0 && toast(`Quà hôm nay: +${w.gift} điểm Liên Hoa`))
+          .catch(() => {});
+      }
+    });
     const sub = AppState.addEventListener('change', (st) => st !== 'active' && flushStorage());
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      off();
+    };
   }, []);
 
   useEffect(() => {
@@ -91,8 +101,9 @@ function Root() {
     return () => sub.remove();
   }, [overlay, tab]);
 
-  if (!profile) {
-    return <OnboardingScreen insets={insets} onDone={() => setProfile(getProfile())} />;
+  if (authed === null) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+  if (!profile || !authed) {
+    return <OnboardingScreen insets={insets} loginOnly={!!profile} onDone={() => { setProfile(getProfile()); setAuthed(true); }} />;
   }
 
   const close = () => setOverlay(null);
@@ -115,11 +126,11 @@ function Root() {
     }
   }
 
-  const doQuest = (q: QuestId) => {
+  const doQuest = async (q: QuestId) => {
     if (q === 'chant') return setOverlay({ kind: 'chant' });
     if (q === 'meditate') return setOverlay({ kind: 'meditate' });
-    const t = suggestedTemple(sect);
-    if (!t) return;
+    const t = await suggestedTemple(sect).catch(() => null);
+    if (!t) return toast('Không tải được danh sách chùa, bạn thử lại nhé.');
     const hint: Partial<Record<QuestId, string>> = {
       incense: 'Bấm "Thắp hương" ở thanh dưới',
       offer: 'Bấm "Lễ vật" để dâng hoa, quả, đèn',
@@ -144,7 +155,7 @@ function Root() {
             onMeditate={() => setOverlay({ kind: 'meditate' })}
           />
         )}
-        {tab === 'nhiemvu' && <QuestsScreen top={insets.top} onGo={doQuest} />}
+        {tab === 'nhiemvu' && <QuestsScreen top={insets.top} onGo={(q) => void doQuest(q)} />}
         {tab === 'cuahang' && <ShopScreen top={insets.top} initial={shopCat} />}
         {tab === 'canhan' && (
           <ProfileScreen top={insets.top} onShop={() => goShop('outfit')} onSources={() => setOverlay({ kind: 'sources' })} onSectChange={() => setProfile(getProfile())} />

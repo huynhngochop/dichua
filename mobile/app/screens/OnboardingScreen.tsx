@@ -1,28 +1,67 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DEMO_SECTS } from '../../../src/data/demo';
-import { signInDemo } from '../../../src/lib/auth';
-import { claimDaily, saveAvatar } from '../../../src/lib/shop';
-import { DEFAULT_AVATAR, type Gender } from '../../../src/sim/avatar';
+import { sendEmailCode, setDisplayName, signInDemo, verifyEmailCode } from '../../../src/lib/auth';
+import { isDemo } from '../../../src/lib/supabase';
+import { claimDaily, getAvatar, saveAvatar } from '../../../src/lib/shop';
+import { DEFAULT_AVATAR, sanitizeAvatar, type Gender } from '../../../src/sim/avatar';
 import { saveProfile, toast, errText } from '../state';
 import { C, TOUCH } from '../theme';
 import { Btn, k } from '../ui/kit';
 
 /** Lần đầu mở app: tên, nam/nữ, tông phái ⇒ tặng quà Liên Hoa chào mừng. Không có menu dưới, không banner (chưa vào app). */
-export function OnboardingScreen({ onDone, insets }: { onDone: () => void; insets: { top: number; bottom: number } }) {
-  const [step, setStep] = useState(0);
+export function OnboardingScreen({ onDone, insets, loginOnly }: { onDone: () => void; insets: { top: number; bottom: number }; loginOnly?: boolean }) {
+  // Có máy chủ ⇒ đăng nhập bằng mã email trước (để ví, túi đồ đồng bộ với bản web)
+  const [step, setStep] = useState(isDemo ? 0 : -1);
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
   const [name, setName] = useState('');
   const [gender, setGender] = useState<Gender>('female');
   const [sect, setSect] = useState(DEMO_SECTS[0]?.style ?? 'bac-tong');
   const [busy, setBusy] = useState(false);
 
+  const send = async () => {
+    setBusy(true);
+    try {
+      await sendEmailCode(email);
+      setSent(true);
+      toast('Đã gửi mã 6 số tới email của bạn');
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verify = async () => {
+    setBusy(true);
+    try {
+      const u = await verifyEmailCode(email, code);
+      if (loginOnly) {
+        onDone();
+        return;
+      }
+      setName(u.name);
+      setStep(0);
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const finish = async () => {
     setBusy(true);
     try {
       saveProfile({ name, sect });
-      signInDemo(name);
+      if (isDemo) signInDemo(name);
+      else await setDisplayName(name);
       const w = await claimDaily(); // trước saveAvatar: lần đầu tạo ví mới có quà chào mừng
-      await saveAvatar({ ...DEFAULT_AVATAR, gender, hair: gender === 'female' ? 'bun' : 'short', outfit: 'ao-lam' });
+      // tài khoản cũ (đã có nhân vật từ web / máy khác) thì giữ nguyên
+      const cur = await getAvatar();
+      if (isDemo || JSON.stringify(cur) === JSON.stringify(sanitizeAvatar(DEFAULT_AVATAR))) {
+        await saveAvatar({ ...DEFAULT_AVATAR, gender, hair: gender === 'female' ? 'bun' : 'short', outfit: 'ao-lam' });
+      }
       toast(`Chào mừng bạn! Nhận ${w.gift} điểm Liên Hoa`);
       onDone();
     } catch (e) {
@@ -37,7 +76,28 @@ export function OnboardingScreen({ onDone, insets }: { onDone: () => void; inset
         <Text style={s.lotus} accessibilityElementsHidden>❀</Text>
         <Text style={s.h}>Đi Chùa</Text>
         <Text style={s.p}>Viếng chùa 3D, thắp hương, tụng kinh, ngồi thiền và làm công quả mỗi ngày.</Text>
-        <View style={s.dots} accessibilityLabel={`Bước ${step + 1} trên 3`}>
+        {step === -1 && (
+          <View style={s.box}>
+            <Text style={s.q}>{sent ? 'Nhập mã trong email' : 'Đăng nhập bằng email'}</Text>
+            {!sent ? (
+              <>
+                <TextInput value={email} onChangeText={setEmail} placeholder="ban@email.com" placeholderTextColor="#8a7760" style={s.input} keyboardType="email-address" autoCapitalize="none" autoComplete="email" accessibilityLabel="Email" />
+                <Text style={k.muted}>Không cần mật khẩu. Điểm Liên Hoa, đồ đã mua và nhân vật dùng chung với trang web Đi Chùa.</Text>
+                <Btn label={busy ? 'Đang gửi…' : 'Gửi mã'} onPress={() => void send()} disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())} style={{ marginTop: 12 }} />
+              </>
+            ) : (
+              <>
+                <TextInput value={code} onChangeText={setCode} placeholder="6 số" placeholderTextColor="#8a7760" style={[s.input, { letterSpacing: 6, textAlign: 'center' }]} keyboardType="number-pad" maxLength={8} autoComplete="one-time-code" accessibilityLabel="Mã đăng nhập" />
+                <View style={s.row}>
+                  <Btn label="Đổi email" kind="ghost" onPress={() => { setSent(false); setCode(''); }} style={{ flex: 1 }} />
+                  <Btn label={busy ? 'Đang kiểm tra…' : 'Xác nhận'} onPress={() => void verify()} disabled={busy || code.trim().length < 6} style={{ flex: 1 }} />
+                </View>
+              </>
+            )}
+          </View>
+        )}
+
+        <View style={[s.dots, step < 0 && { display: 'none' }]} accessibilityLabel={`Bước ${step + 1} trên 3`}>
           {[0, 1, 2].map((i) => <View key={i} style={[s.dot, i === step && { backgroundColor: C.gold, width: 22 }]} />)}
         </View>
 

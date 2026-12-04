@@ -1,4 +1,5 @@
 import './app/lib/storage'; // phải chạy trước mọi module dùng localStorage
+import './app/lib/backend'; // nối Supabase nếu có cấu hình (trước mọi lệnh gọi API)
 import { registerRootComponent } from 'expo';
 import App from './App';
 

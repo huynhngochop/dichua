@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { DEMO_SECTS, DEMO_TEMPLES } from '../../../src/data/demo';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { getSects, getTemplesBySect } from '../../../src/lib/api';
 import { holyName, toLunar, yearName } from '../../../src/lib/lunar';
 import { passport } from '../../../src/lib/progress';
 import type { Sect, Temple } from '../../../src/types';
@@ -19,10 +19,29 @@ export function HomeScreen({ sectStyle, onOpen, onChant, onMeditate, top }: {
   top: number;
 }) {
   const balance = useBalance();
-  const [sectId, setSectId] = useState(DEMO_SECTS.find((s) => s.style === sectStyle)?.id ?? DEMO_SECTS[0]?.id ?? '');
-  const sect = DEMO_SECTS.find((s) => s.id === sectId) ?? DEMO_SECTS[0];
-  const temples = useMemo(() => DEMO_TEMPLES.filter((t) => t.sect_id === sectId).sort((a, b) => b.size - a.size), [sectId]);
-  const stamps = useMemo(() => new Set(passport().map((p) => p.templeId)), [sectId]);
+  const [sects, setSects] = useState<Sect[]>([]);
+  const [sectId, setSectId] = useState('');
+  const [list, setList] = useState<Temple[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const sect = sects.find((s) => s.id === sectId);
+
+  useEffect(() => {
+    void getSects()
+      .then((all) => {
+        setSects(all);
+        setSectId((all.find((s) => s.style === sectStyle) ?? all[0])?.id ?? '');
+      })
+      .catch(() => setFailed(true));
+  }, []);
+  useEffect(() => {
+    if (!sectId) return;
+    setList(null);
+    void getTemplesBySect(sectId)
+      .then(setList)
+      .catch(() => setFailed(true));
+  }, [sectId]);
+  const temples = useMemo(() => [...(list ?? [])].sort((a, b) => b.size - a.size), [list]);
+  const stamps = useMemo(() => new Set(passport().map((p) => p.templeId)), [list]);
 
   const now = new Date();
   const l = toLunar(now.getDate(), now.getMonth() + 1, now.getFullYear());
@@ -40,9 +59,11 @@ export function HomeScreen({ sectStyle, onOpen, onChant, onMeditate, top }: {
       </Card>
       <Text style={s.label}>Tông phái</Text>
       <ChipRow>
-        {DEMO_SECTS.map((x) => <Chip key={x.id} label={x.name} on={x.id === sectId} onPress={() => setSectId(x.id)} />)}
+        {sects.map((x) => <Chip key={x.id} label={x.name} on={x.id === sectId} onPress={() => setSectId(x.id)} />)}
       </ChipRow>
       {sect ? <Text style={[k.muted, { paddingHorizontal: 16, marginTop: 8 }]}>{sect.short_desc}</Text> : null}
+      {failed ? <Text style={[k.body, { paddingHorizontal: 16, marginTop: 12 }]}>Không tải được danh sách chùa. Kiểm tra mạng rồi mở lại app.</Text> : null}
+      {!list && !failed ? <ActivityIndicator color={C.gold} style={{ marginTop: 16 }} /> : null}
     </View>
   );
 

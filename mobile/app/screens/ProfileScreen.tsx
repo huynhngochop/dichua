@@ -3,6 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from
 import { CATALOG, CATEGORY_LABEL } from '../../../src/data/catalog';
 import { DEMO_SECTS } from '../../../src/data/demo';
 import { passport } from '../../../src/lib/progress';
+import { getUser, setDisplayName, signOut } from '../../../src/lib/auth';
+import { isDemo } from '../../../src/lib/supabase';
 import { getAvatar, getInventory, owned, saveAvatar, type Inventory } from '../../../src/lib/shop';
 import { DEFAULT_AVATAR, HAIR_COLORS, SKINS, type Avatar, type Hair } from '../../../src/sim/avatar';
 import { setSound, soundOn } from '../audio/sound';
@@ -151,7 +153,7 @@ export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: n
             </Row>
             <View style={{ gap: 6 }}>
               <Text style={k.body}>Tên hiển thị</Text>
-              <TextInput value={name} onChangeText={setName} onEndEditing={() => saveProfile({ name, sect })} maxLength={40} style={s.input} accessibilityLabel="Tên hiển thị" />
+              <TextInput value={name} onChangeText={setName} onEndEditing={() => { saveProfile({ name, sect }); void setDisplayName(name).catch(() => {}); }} maxLength={40} style={s.input} accessibilityLabel="Tên hiển thị" />
             </View>
             <View style={{ gap: 6 }}>
               <Text style={k.body}>Tông phái mặc định</Text>
@@ -164,8 +166,16 @@ export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: n
           </Card>
         </Section>
 
-        <View style={{ paddingHorizontal: 16, marginTop: 16 }}>
+        <View style={{ paddingHorizontal: 16, marginTop: 16, gap: 10 }}>
           <Btn label="Nguồn âm thanh, kinh văn & giấy phép" kind="ghost" onPress={onSources} />
+          {isDemo ? (
+            <Text style={k.muted}>Dữ liệu (điểm, đồ đã mua, hộ chiếu) đang lưu trên máy này.</Text>
+          ) : (
+            <>
+              <Text style={k.muted}>{`Đã đăng nhập: ${getUser()?.email ?? getUser()?.name ?? ''} · điểm và đồ đã mua dùng chung với trang web.`}</Text>
+              <Btn label="Đăng xuất" kind="ghost" onPress={() => void signOut()} />
+            </>
+          )}
         </View>
       </ScrollView>
     </View>

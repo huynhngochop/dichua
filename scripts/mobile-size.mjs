@@ -3,9 +3,9 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Đo thực tế 12/2026: 3770 KB Hermes bytecode (881 module: RN + Expo + three + Skia + app).
-// Ngân sách = đo thực + ~10% đệm; tăng ngân sách phải có lý do trong PR.
-const BUDGET_KB = { js: 4150, asset: 300 };
+// Lịch sử đo (Hermes bytecode): 3770 KB khung 3D ban đầu → 4029 KB đủ màn + âm thanh tổng hợp
+// → + supabase-js (đồng bộ ví / túi đồ với web). Ngân sách = đo thực + ~5% đệm; tăng phải có lý do trong PR.
+const BUDGET_KB = { js: 4500, asset: 300 };
 
 const root = process.argv[2] ?? 'mobile/dist';
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));

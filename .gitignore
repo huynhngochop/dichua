@@ -9,3 +9,5 @@ supabase/.temp
 mobile/.expo
 mobile/android
 mobile/ios
+mobile/.env
+mobile/dist
