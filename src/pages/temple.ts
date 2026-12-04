@@ -114,13 +114,16 @@ const temple: Page = async (el, { slug }) => {
     if (v === 'walk') await scene.follow();
     else await scene.go(v);
   };
-  const views: [ViewName | 'walk', Parameters<typeof icon>[0], string][] = [
+  const views = ([
     ['walk', 'people', 'Đi bộ'],
     ['gate', 'gate', 'Cổng'],
     ['court', 'court', 'Sân chùa'],
     ['garden', 'eye', 'Toàn cảnh'],
-    ['inside', 'hall', 'Chánh điện'],
-  ];
+    ['hall', 'hall', 'Chánh điện'],
+    ['inside', 'eye', 'Bàn thờ chính'],
+    ['guanyin', 'eye', 'Quan Âm'],
+    ['ksitigarbha', 'eye', 'Địa Tạng'],
+  ] as [ViewName | 'walk', Parameters<typeof icon>[0], string][]).filter(([v]) => v === 'walk' || scene.available.includes(v as ViewName));
   s.hud.append(
     h('nav', { class: 'panel views', 'aria-label': 'Góc nhìn' },
       ...views.map(([v, ic, label]) => {

@@ -13,6 +13,7 @@ export class OrbitRig implements CameraRig {
   maxDistance = Infinity;
   minPolarAngle = 0.15;
   maxPolarAngle = Math.PI * 0.49;
+  enableRotate = true;
   enablePan = false;
   enabled = true;
   private dTheta = 0;
@@ -25,7 +26,7 @@ export class OrbitRig implements CameraRig {
   constructor(private camera: THREE.PerspectiveCamera) {}
 
   rotate(dx: number, dy: number): void {
-    if (!this.enabled) return;
+    if (!this.enabled || !this.enableRotate) return;
     this.dTheta -= dx;
     this.dPhi -= dy;
   }

@@ -35,6 +35,8 @@ export interface CameraRig {
   /** Góc nghiêng tối đa (rad, 0 = nhìn thẳng từ trên xuống). */
   maxPolarAngle: number;
   enablePan: boolean;
+  /** Tắt xoay (chánh điện dùng góc nhìn đặt sẵn). */
+  enableRotate: boolean;
   update(): unknown;
   dispose(): void;
 }

@@ -15,7 +15,9 @@ import { randomPilgrim, sanitizeAvatar, type Avatar } from '../sim/avatar';
 import { createProceduralPeople, type PeopleView } from './people';
 import { createGlbPeople, hasGlb } from './glbPeople';
 
-export type ViewName = 'gate' | 'court' | 'garden' | 'inside';
+export type ViewName = 'gate' | 'court' | 'garden' | 'hall' | 'inside' | 'guanyin' | 'ksitigarbha';
+/** Góc nhìn trong chánh điện: camera đứng yên, không xoay. */
+export const HALL_VIEWS: readonly ViewName[] = ['hall', 'inside', 'guanyin', 'ksitigarbha'];
 /** Việc người chơi làm sau khi đi tới đúng chỗ. */
 export type PlayerAct = 'offer' | 'donate' | 'kneel' | 'sit' | 'bow';
 
@@ -29,6 +31,8 @@ export interface TempleSceneInput {
 
 export interface TempleScene {
   views: Record<ViewName, View>;
+  /** Các góc nhìn có trong chùa này (chùa nhỏ có thể không có bàn thờ phụ). */
+  readonly available: ViewName[];
   /** Bay camera tới góc nhìn cố định (thoát chế độ theo nhân vật). */
   go(name: ViewName): Promise<void>;
   /** Camera theo sau nhân vật của mình. */
@@ -99,7 +103,8 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   const grid = nav.build(...garden.navBounds);
   const spots: Spot[] = nav.spots;
   const peopleRng = createRng(t.slug + ':people:' + Date.now());
-  const npcMax = low ? 5 : 12;
+  // Khách viếng theo quy mô chùa (chánh điện lớn đông người hơn)
+  const npcMax = low ? 3 + style.size * 2 : 6 + style.size * 8;
   let view: PeopleView = createProceduralPeople(engine.scene, kit, npcMax + 22, engine.quality.shadows);
   const looks = new Map<string, Avatar>();
   const setLook = (id: string, a: Avatar) => {
@@ -146,8 +151,16 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     gate: { pos: new THREE.Vector3(0, 2.4, garden.gateZ + 16), target: new THREE.Vector3(0, 4, hallZ) },
     court: { pos: new THREE.Vector3(garden.courtW * 0.32, 5, garden.courtMidZ + 4), target: new THREE.Vector3(0, 4, hallZ) },
     garden: { pos: new THREE.Vector3(-garden.groundR * 0.42, 24 + style.size * 4, garden.gateZ + 26), target: new THREE.Vector3(0, 2, garden.courtMidZ - 4) },
+    hall: { pos: hall.overview.pos.clone(), target: hall.overview.target.clone() },
     inside: { pos: hall.inside.clone(), target: hall.inside.clone().addScaledVector(inDir, 4).setY(hall.altar.y - 0.3) },
+    guanyin: { pos: hall.inside.clone(), target: hall.altar.clone() },
+    ksitigarbha: { pos: hall.inside.clone(), target: hall.altar.clone() },
   };
+  const available: ViewName[] = ['gate', 'court', 'garden', 'hall', 'inside'];
+  for (const a of hall.sideAltars) {
+    views[a.kind] = { pos: a.eye.clone(), target: a.face.clone() };
+    available.push(a.kind);
+  }
 
   const c = engine.controls;
   let following = false;
@@ -156,10 +169,14 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       c.minDistance = 1.6;
       c.maxDistance = 14;
       c.enablePan = false;
-    } else if (name === 'inside') {
-      c.minDistance = 0.5;
-      c.maxDistance = 6;
+    } else if ((HALL_VIEWS as readonly string[]).includes(name)) {
+      // chánh điện: đứng yên theo góc đặt sẵn, chỉ cho lại gần/ra xa chút ít
+      const d = engine.camera.position.distanceTo(c.target);
+      c.minDistance = d * 0.6;
+      c.maxDistance = d * 1.15;
       c.enablePan = false;
+      c.enableRotate = false;
+      return;
     } else {
       c.minDistance = 4;
       c.maxDistance = garden.groundR * 0.9;
@@ -167,9 +184,11 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     }
   };
   const relax = () => {
+    c.enableRotate = true;
     c.minDistance = 0.1;
     c.maxDistance = Infinity;
   };
+  if (!available.includes(startAt)) startAt = 'inside';
   engine.setView(views[startAt]);
   limits(startAt);
 
@@ -274,6 +293,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
 
   const api: TempleScene = {
     views,
+    available,
     stats,
     get following() {
       return following;

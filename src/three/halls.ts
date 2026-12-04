@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { addHipRoof, addPolyRoof, addSpire, type Ornament } from './roofs';
-import { addBuddha } from './statue';
+import { addBuddha, addGuanyin, addKsitigarbha } from './statue';
 import { box, cyl, group, mesh, sph, tube, type BuildCtx } from './ctx';
 import { addBell, addCandle, addCushions, addDonationBox, addDrum, addIncenseBurner, addRedLantern, type Bell, type IncenseBurner, type Smoke } from './props';
 
@@ -21,6 +21,16 @@ export interface HallInfo {
   interior: THREE.Group;
   /** Miệng thùng phước sương (world) — cho hiệu ứng đồng tiền rơi. */
   donateSlot: THREE.Vector3;
+  /** Góc nhìn bao quát cả chánh điện, đứng trong cửa nhìn vào (world). */
+  overview: { pos: THREE.Vector3; target: THREE.Vector3 };
+  /** Bàn thờ phụ hai bên (world): mặt tượng + chỗ camera đứng ngắm. */
+  sideAltars: SideAltar[];
+}
+
+export interface SideAltar {
+  kind: 'guanyin' | 'ksitigarbha';
+  face: THREE.Vector3;
+  eye: THREE.Vector3;
 }
 
 /** Dựng chánh điện tại (x, z), mặt tiền hướng +z. */
@@ -48,6 +58,12 @@ export function buildHall(parent: THREE.Object3D, ctx: BuildCtx, smoke: Smoke | 
   w(info.inside);
   w(info.offering);
   w(info.donateSlot);
+  w(info.overview.pos);
+  w(info.overview.target);
+  for (const a of info.sideAltars) {
+    w(a.face);
+    w(a.eye);
+  }
   info.front += z;
   return info;
 }
@@ -73,7 +89,7 @@ function furnish(
   ctx: BuildCtx,
   smoke: Smoke | null,
   o: { y0: number; backZ: number; frontZ: number; W: number; H: number; statueH: number; sideStatues: boolean; avoid?: [number, number][] },
-): Pick<HallInfo, 'altar' | 'inside' | 'burner' | 'offering' | 'interior' | 'donateSlot'> {
+): Pick<HallInfo, 'altar' | 'inside' | 'burner' | 'offering' | 'interior' | 'donateSlot' | 'overview' | 'sideAltars'> {
   const { kit, style } = ctx;
   const P = style.palette;
   const low = ctx.lod === 'low';
@@ -119,8 +135,10 @@ function furnish(
     }
   }
   // Bồ đoàn: chừa lối giữa rộng 2.6m và lối giữa các hàng 1.6m để đi lại không đè lên
-  const perSide = Math.max(1, Math.min(4, Math.floor((o.W * 0.42 - 1.3) / 1.3)));
-  const rows = Math.max(1, Math.min(5, Math.floor((o.frontZ - tz - 3.6) / 1.6)));
+  // Sức chứa theo quy mô chùa: am nhỏ vài hàng, đại tự hàng trăm bồ đoàn
+  const cap = 2 + style.size * 2;
+  const perSide = Math.max(1, Math.min(cap, Math.floor((o.W * 0.42 - 1.3) / 1.3)));
+  const rows = Math.max(1, Math.min(cap + 1, Math.floor((o.frontZ - tz - 3.6) / 1.6)));
   const cushions: [number, number][] = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < perSide; c++)
@@ -134,7 +152,14 @@ function furnish(
     ctx.nav?.spot({ kind: 'cushion', x: cx, z: cz + 0.8, yaw: Math.PI, snap: { x: cx, z: cz, y: o.y0 + 0.16 } });
   }
   ctx.nav?.spot({ kind: 'entry', x: 0, z: o.frontZ - 1.2, yaw: Math.PI });
+  const sideAltars = addSideAltars(interior, ctx, o, az);
+  const depth = o.frontZ - o.backZ;
   return {
+    sideAltars,
+    overview: {
+      pos: new THREE.Vector3(0, o.y0 + Math.min(o.H * 0.82, o.H - 0.5), o.frontZ - 0.5),
+      target: new THREE.Vector3(0, o.y0 + 1.1, o.backZ + depth * 0.38),
+    },
     interior,
     burner,
     altar: new THREE.Vector3(0, statueY + o.statueH * 0.6, az - 0.3),
@@ -144,6 +169,48 @@ function furnish(
   };
 }
 
+/**
+ * Hai bàn thờ phụ ở hai góc sau: Quan Thế Âm (trái) và Địa Tạng (phải), quay ra cửa.
+ * Chỉ đặt khi khoảng giữa bàn thờ chính và tường đủ rộng, và không trùng cột.
+ */
+function addSideAltars(interior: THREE.Group, ctx: BuildCtx, o: { y0: number; W: number; H: number; avoid?: [number, number][] }, az: number): SideAltar[] {
+  const { kit } = ctx;
+  const mainHalf = (o.W * 0.55) / 2;
+  const room = o.W / 2 - 0.3 - mainHalf; // bề ngang còn trống mỗi bên
+  if (room < 2.4) return [];
+  const tw = Math.min(2.4, room - 0.4); // bề ngang bàn
+  const red = kit.std(0x8e1a14, { rough: 0.55 });
+  const gold = kit.gold(ctx.style.palette.gold, 0.35);
+  const statueH = Math.min(o.H * 0.42, 3.2);
+  const out: SideAltar[] = [];
+  const defs = [
+    { kind: 'guanyin' as const, sx: -1, han: '觀世音菩薩', vi: 'Quan Thế Âm Bồ Tát' },
+    { kind: 'ksitigarbha' as const, sx: 1, han: '地藏王菩薩', vi: 'Địa Tạng Vương Bồ Tát' },
+  ];
+  for (const d of defs) {
+    const cx = d.sx * (mainHalf + 0.3 + room / 2);
+    if ((o.avoid ?? []).some(([ax, az2]) => Math.abs(ax - cx) < tw / 2 + 0.4 && Math.abs(az2 - az) < 1.6)) continue;
+    // bệ + bàn
+    mesh(interior, box(tw, 0.9, 1.4), red, cx, o.y0 + 0.45, az);
+    mesh(interior, box(tw + 0.05, 0.07, 1.45), gold, cx, o.y0 + 0.92, az);
+    const sy = o.y0 + 0.95;
+    if (d.kind === 'guanyin') addGuanyin(interior, ctx, statueH, cx, sy, az - 0.2);
+    else addKsitigarbha(interior, ctx, statueH, cx, sy, az - 0.2);
+    // biển song ngữ trước bàn
+    mesh(interior, new THREE.PlaneGeometry(tw * 0.9, 0.24), kit.textPlaque(d.han, '#f4d27a', '#7a1414', 512, 96), cx, o.y0 + 0.66, az + 0.71, { shadow: false });
+    mesh(interior, new THREE.PlaneGeometry(tw * 0.9, 0.2), kit.textPlaque(d.vi, '#f4d27a', '#5a1010', 768, 96), cx, o.y0 + 0.38, az + 0.71, { shadow: false });
+    if (ctx.lod !== 'low') for (const k of [-1, 1]) addCandle(interior, ctx, cx + k * (tw / 2 - 0.25), sy, az + 0.4, false);
+    ctx.nav?.rect(cx, az, tw / 2, 0.7);
+    ctx.nav?.spot({ kind: 'pray', x: cx, z: az + 1.5, yaw: Math.PI });
+    out.push({
+      kind: d.kind,
+      face: new THREE.Vector3(cx, sy + statueH * 0.9, az - 0.2),
+      eye: new THREE.Vector3(cx * 0.55, o.y0 + 1.7, az + 4.2),
+    });
+  }
+  return out;
+}
+
 // ───────────────────────── Chánh điện mái cong (Bắc tông, Trúc Lâm) ─────────────────────────
 
 function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo {
@@ -151,10 +218,11 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
   const P = style.palette;
   const low = ctx.lod === 'low';
   const zen = style.key === 'truc-lam';
-  const bay = 3.2;
+  // Quy mô theo độ lớn chùa: am ~11×13 m, trung tự ~20×18 m, đại tự ~30×23 m
+  const bay = 3.4 + style.size * 0.3;
   const W = style.bays * bay;
-  const D = 9 + style.size * 2;
-  const H = 4.2 + style.size * 0.35;
+  const D = 8 + style.size * 5;
+  const H = 4.4 + style.size * 0.7;
   const y0 = 0.9;
   const ver = 1.8; // hiên trước
 

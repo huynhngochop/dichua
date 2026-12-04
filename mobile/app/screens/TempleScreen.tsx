@@ -12,7 +12,10 @@ const VIEWS: { id: ViewName | 'walk'; label: string }[] = [
   { id: 'gate', label: 'Cổng' },
   { id: 'court', label: 'Sân chùa' },
   { id: 'garden', label: 'Toàn cảnh' },
-  { id: 'inside', label: 'Chánh điện' },
+  { id: 'hall', label: 'Chánh điện' },
+  { id: 'inside', label: 'Bàn thờ chính' },
+  { id: 'guanyin', label: 'Quan Âm' },
+  { id: 'ksitigarbha', label: 'Địa Tạng' },
   { id: 'walk', label: 'Đi bộ' },
 ];
 
@@ -30,6 +33,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   const [view, setView] = useState<ViewName | 'walk'>('gate');
   const [msg, setMsg] = useState('');
   const [standing, setStanding] = useState(true);
+  const [available, setAvailable] = useState<string[]>(['gate', 'court', 'garden', 'hall', 'inside']);
 
   useEffect(() => () => {
     sceneRef.current?.dispose();
@@ -43,6 +47,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     engineRef.current = engine;
     sceneRef.current = createTempleScene(engine, { slug: temple.slug, name: temple.name, size: temple.size, style: sect.style, style_overrides: temple.style_overrides }, 'gate', { player: DEFAULT_AVATAR });
     engine.start();
+    setAvailable(sceneRef.current.available);
     setReady(true);
   };
 
@@ -148,7 +153,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           </View>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.views}>
-          {VIEWS.map((v) => (
+          {VIEWS.filter((v) => v.id === 'walk' || available.includes(v.id)).map((v) => (
             <Pressable key={v.id} onPress={() => void go(v.id)} style={[s.vbtn, view === v.id && s.vbtnOn]} accessibilityRole="button" accessibilityState={{ selected: view === v.id }}>
               <Text style={[s.vbtnT, view === v.id && s.vbtnTOn]}>{v.label}</Text>
             </Pressable>
