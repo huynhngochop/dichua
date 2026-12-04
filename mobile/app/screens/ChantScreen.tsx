@@ -59,16 +59,16 @@ function SelfChant({ sect }: { sect: string }) {
     setSyl(0);
   };
 
-  /** Tiến 1 tiếng (1 âm tiết = 1 tiếng mõ). Trả về false khi hết bài. */
-  const step = (): boolean => {
+  /** Tiến 1 tiếng (1 âm tiết = 1 tiếng mõ). `beat`: app tự gõ (false khi người dùng tự bấm mõ). Trả về false khi hết bài. */
+  const step = (beat = true): boolean => {
     const st = state.current;
     if (st.rest > 0) {
       st.rest--;
       return true;
     }
     if (st.line >= r.lines.length) return false;
-    if (r.beat === 'mo') sfx.mo();
-    else if (r.beat === 'drum') sfx.drum();
+    if (beat && r.beat === 'mo') sfx.mo();
+    else if (beat && r.beat === 'drum') sfx.drum();
     st.syl++;
     if (st.syl >= words[st.line].length) {
       if (r.lines[st.line].bell) {
@@ -126,7 +126,7 @@ function SelfChant({ sect }: { sect: string }) {
       </ScrollView>
       <View style={s.bar}>
         <Btn label={finished ? 'Tụng lại' : running ? 'Tạm dừng' : 'Tự gõ theo nhịp'} kind="red" onPress={() => (finished ? reset(r) : setRunning((v) => !v))} style={{ flex: 1 }} />
-        <Pressable onPress={() => { sfx.mo(); if (!running && !finished) step(); }} style={s.mo} accessibilityRole="button" accessibilityLabel="Gõ mõ (tụng theo tốc độ của bạn)">
+        <Pressable onPress={() => { sfx.mo(); if (!running && !finished) step(false); }} style={s.mo} accessibilityRole="button" accessibilityLabel="Gõ mõ (tụng theo tốc độ của bạn)">
           <Text style={s.moT}>Mõ</Text>
         </Pressable>
         <Pressable onPress={() => sfx.bell()} style={s.mo} accessibilityRole="button" accessibilityLabel="Thỉnh chuông">

@@ -56,3 +56,12 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 - Code dùng chung không được đụng DOM/Vite: texture qua `makeSurface()` (`src/three/surface.ts`), engine qua `EngineHost`, cấu hình .glb qua `src/three/glbConfig.ts`. Không dùng `document`, `window`, `import.meta` trong `src/three`, `src/sim`.
 - CI job `mobile`: `tsc` + `expo export` (Metro gộp được code chung) + `scripts/mobile-size.mjs` (ngân sách bundle).
 - Banner quảng cáo cố định: trên menu dưới nếu màn có menu, không thì sát đáy.
+- `localStorage` trên app là `mobile/app/lib/storage.ts` (import đầu tiên trong `index.ts`); Supabase tuỳ chọn qua `EXPO_PUBLIC_SUPABASE_*` (`app/lib/backend.ts`).
+- Âm thanh app tổng hợp bằng `app/audio/synth.ts` (hàm thuần, có test) — không thêm file âm thanh.
+- Tăng ngân sách bundle phải ghi số đo + lý do trong `scripts/mobile-size.mjs`.
+
+## Nhiệm vụ, công quả, bản ghi
+
+- Nhiệm vụ: sửa `src/data/quests.ts` và RPC `claim_quest` cùng lúc (test kiểm tra thưởng khớp). Nhiệm vụ kiểm chứng được phải kiểm trong dữ liệu thật ở server.
+- Lá rụng / công quả: `src/three/chores.ts` + `TempleScene.chores`. Thùng rác, giá chổi khai báo vật cản trong `garden.ts`.
+- Bản ghi tụng theo (`src/data/recordings.ts`): chỉ CC0 / CC BY / phạm vi công cộng, ghi đủ tác giả + trang nguồn; app có quảng cáo nên không dùng NC/ND.

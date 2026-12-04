@@ -1,6 +1,6 @@
 # Đi Chùa — app di động
 
-App Android/iOS dựng bằng **Expo + expo-gl + three.js**. Cảnh chùa 3D (chánh điện, sân vườn, khách viếng, điều hướng không va chạm) **dùng chung code** với bản web ở `../src/three` và `../src/sim`, nên sửa một chỗ là cả web lẫn app cùng đổi.
+App Android/iOS dựng bằng **Expo + expo-gl + three.js**. Cảnh chùa 3D (chánh điện, sân vườn, ao cá koi, khách viếng, điều hướng không va chạm, quét lá công quả) **dùng chung code** với bản web ở `../src/three` và `../src/sim`. Ví Liên Hoa, cửa hàng, nhiệm vụ, âm lịch cũng dùng chung `../src/lib` và `../src/data`. Sửa một chỗ là cả web lẫn app cùng đổi.
 
 ## Chạy thử
 
@@ -8,33 +8,51 @@ App Android/iOS dựng bằng **Expo + expo-gl + three.js**. Cảnh chùa 3D (ch
 cd mobile
 npm install
 npx expo install --fix      # khớp phiên bản với Expo SDK
-npx expo run:android        # cần Android Studio / thiết bị thật (expo-gl + Skia không chạy trong Expo Go cũ)
+npx expo run:android        # cần Android Studio / máy thật (expo-gl + Skia không chạy trong Expo Go)
 ```
+
+### Dùng chung tài khoản với web (tuỳ chọn)
+
+Sao `mobile/.env.example` thành `mobile/.env` và điền `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (cùng dự án Supabase với web).
+
+- Có cấu hình: đăng nhập bằng **mã 6 số qua email**. Mẫu email "Magic Link" trong Supabase phải có `{{ .Token }}`. Điểm, đồ đã mua, nhân vật, nhiệm vụ và lời nguyện dùng chung với web, server kiểm tra mọi thay đổi số dư.
+- Để trống: app chạy cục bộ, dữ liệu lưu trên máy (`dichua-store.json`).
+
+## Các màn
+
+| Màn | Nội dung |
+|---|---|
+| Giới thiệu | (Đăng nhập email) → tên → nam/nữ → tông phái → quà chào mừng |
+| **Chùa** (menu) | Âm lịch hôm nay, lối tắt tụng kinh / thiền, chọn tông → chọn chùa, dấu "Đã viếng" |
+| **Nhiệm vụ** (menu) | Chuỗi ngày, 7 nhiệm vụ hằng ngày nhận Liên Hoa, lịch tháng âm/dương, ngày vía sắp tới |
+| **Cửa hàng** (menu) | Hoa, mâm quả, đèn (dâng ở chùa), trang phục, chuỗi hạt, vòng tay |
+| **Cá nhân** (menu) | Nhân vật xem trước 3D (giới tính, tóc, màu tóc/da, áo, chuỗi, vòng), túi đồ, hộ chiếu dấu chùa, cài đặt, nguồn & giấy phép, đăng xuất |
+| Trong chùa | 3D: chạm để đi, kéo xoay / chụm zoom ở sân, chánh điện góc nhìn cố định (bao quát, bàn thờ chính, Quan Âm, Địa Tạng). Thắp hương, lễ vật, lạy, thỉnh chuông, tụng kinh, thiền, phước sương, lời nguyện, công quả quét sân |
+| Tụng kinh | Tự tụng: app gõ mõ/trống theo nhịp, tô chữ đang tụng, chuông cuối câu, hoặc tự gõ mõ. Tụng theo: bản ghi trực tuyến có ghi tác giả, giấy phép, nguồn |
+| Thiền | Hít thở 4-4-6, hẹn 5–20 phút, nhạc nền theo tông, màn hình luôn sáng |
 
 ## Cách app dùng lại code web
 
 | Phần | Web | App |
 |---|---|---|
 | Dựng cảnh | `createTempleScene(engine, …)` | gọi y hệt |
-| Engine (renderer, camera, vòng lặp) | `src/three/engine.ts` → `Engine` | `app/gl/ExpoEngine.ts` (context expo-gl, `endFrameEXP`) |
-| Điều khiển camera | OrbitControls | `app/gl/rig.ts` (xoay/zoom từ cử chỉ chạm) |
+| Engine | `src/three/engine.ts` → `Engine` | `app/gl/ExpoEngine.ts` (expo-gl, `endFrameEXP`) |
+| Camera | OrbitControls | `app/gl/rig.ts` (xoay/zoom từ cử chỉ) |
 | Texture vẽ bằng code | `<canvas>` | `app/gl/skiaSurface.ts` (Skia → DataTexture) |
-| Model người .glb | biến môi trường Vite | `setGlbUrls()` (để trống ⇒ người dựng bằng code) |
+| Âm thanh | WebAudio (`src/lib/audio.ts`) | `app/audio/synth.ts` tổng hợp WAV lưu cache → expo-audio |
+| localStorage | trình duyệt | `app/lib/storage.ts` (1 file JSON, expo-file-system) |
+| Supabase | `main.ts` tạo client | `app/lib/backend.ts` tạo client → `setSupabase()` |
 
-Hai giao diện chung nằm ở `src/three/engine.ts` (`EngineHost`, `CameraRig`) và `src/three/surface.ts` (`setSurfaceFactory`).
+## Quy tắc (giống bản web)
 
-## Quy tắc (giống bản web, áp dụng mọi thay đổi)
+- Nhẹ và nhanh là bắt buộc. Mặc định đồ hoạ thấp (không bóng đổ). CI chạy `scripts/mobile-size.mjs` sau `expo export`; tăng ngân sách phải ghi lý do trong script.
+- Không đóng gói file ảnh/âm thanh. Bản ghi tụng theo phát trực tuyến, chỉ nhận CC0 / CC BY / phạm vi công cộng (`src/data/recordings.ts`), không nhận NC/ND.
+- Thưởng nhiệm vụ do RPC `claim_quest` quyết định; bảng thưởng ở `src/data/quests.ts` phải khớp migration (có test).
+- Banner quảng cáo cố định: màn có menu dưới thì ngay trên menu, màn không menu (trong chùa, tụng kinh, thiền, nguồn) thì sát đáy (`app/ui/AdBanner.tsx`).
+- Nút bấm tối thiểu 44pt, có `accessibilityLabel`. Chữ tiếng Việt đủ dấu.
 
-- Nhẹ và nhanh là bắt buộc: mặc định đồ hoạ mức `low` (không bóng đổ), CI chạy `scripts/mobile-size.mjs` sau `expo export`.
-- Không thêm thư viện khi vài chục dòng tự viết là đủ; không file ảnh/âm thanh nặng.
-- Banner quảng cáo cố định: màn có menu dưới ⇒ ngay trên menu; màn không menu (trong chùa) ⇒ sát đáy (`app/ui/AdBanner.tsx`).
-- Nút bấm tối thiểu 44pt; chữ tiếng Việt đầy đủ dấu.
+## Còn lại
 
-## Lộ trình
-
-1. **Đã có:** chọn tông → chọn chùa → vào cảnh 3D dùng chung; chạm để đi, kéo để xoay, chụm để phóng to; thắp hương, thỉnh chuông, lạy, quỳ, ngồi thiền, phước sương; banner.
-2. Đưa các phần của bản chạy thử (artifact) vào `src/three` để cả web lẫn app cùng có: chánh điện rộng theo quy mô với bàn thờ phụ Quan Âm / Địa Tạng, camera chánh điện cố định theo góc đặt sẵn, ao sen có thành + cá koi + hòn non bộ, lá rụng và công quả quét sân, nhân vật đổi kiểu tóc.
-3. Đăng nhập + ví Liên Hoa + cửa hàng qua Supabase (dùng lại `src/lib`), lưu nhân vật.
-4. Tụng kinh 2 chế độ (tự tụng chuông mõ / tụng theo bản ghi có ghi nguồn), nhạc thiền theo tông.
-5. Nhiệm vụ hằng ngày, chuỗi ngày, hộ chiếu dấu chùa, lịch âm.
-6. AdMob thật (`react-native-google-mobile-ads`) khi có ad unit; build APK qua EAS.
+1. AdMob thật (`react-native-google-mobile-ads`) khi có ad unit; build APK/AAB qua EAS.
+2. Người viếng cùng lúc (realtime presence) như bản web: `joinTemple` đã có trong `src/lib/api.ts`.
+3. Âm thanh xung quanh trong chùa (nhạc thiền nền khi ở sân vườn).
