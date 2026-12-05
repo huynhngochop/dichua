@@ -326,10 +326,10 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   addFlowerBeds(parent, ctx, beds);
 
   // Cây đa và cây bồ đề cổ thụ hai bên ngoài cổng (cây đa bên trái, bồ đề bên phải)
-  const feature: TreeSpot[] = [
+  const feature: TreeSpot[] = ([
     { kind: 'banyan', x: -(courtW / 2 + 10), z: gateZ + 1, s: 0.95 + size * 0.1, ry: rng() * 6 },
     { kind: 'bodhi', x: courtW / 2 + 9, z: gateZ + 1, s: 1.05 + size * 0.1, ry: rng() * 6 },
-  ].filter((f) => !(pondRect && inside(pondRect, f.x, f.z, 5)) && !keep.some((k) => inside(k, f.x, f.z, 2)));
+  ] as TreeSpot[]).filter((f) => !(pondRect && inside(pondRect, f.x, f.z, 5)) && !keep.some((k) => inside(k, f.x, f.z, 2)));
   spots.push(...feature);
 
   // Cây: rải ngoài sân, tránh công trình
