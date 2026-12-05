@@ -3,7 +3,8 @@ import type { NavGrid, P2 } from './navgrid';
 /** Tư thế / hoạt động của một người trong chùa. */
 export type Pose = 'idle' | 'walk' | 'bow' | 'kneel' | 'sit' | 'offer' | 'sweep' | 'scoop';
 /** Đồ đang cầm trên tay: lễ vật (hai tay nâng trước ngực) hoặc chổi (cầm chéo). */
-export type Carry = 'item' | 'broom';
+/** Đồ đang cầm: ôm bó hoa trước ngực, bưng mâm / đèn bằng hai tay, vác chổi. */
+export type Carry = 'flowers' | 'tray' | 'broom';
 
 export interface Agent {
   id: string;

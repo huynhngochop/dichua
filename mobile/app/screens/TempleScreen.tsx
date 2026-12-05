@@ -191,6 +191,8 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     const { w, h } = size.current;
     const r = sc.tapScreen((x / w) * 2 - 1, -(y / h) * 2 + 1);
     if (r === 'taken') toast('Bồ đoàn này đã có người ngồi');
+    else if (r === 'door') void go('hall'); // chạm cửa chánh điện ⇒ mở cửa bước vào, khung bao quát
+    else if (r?.startsWith('slot:')) void placeAt(r.slice(5)); // chạm vòng sáng trên bàn lễ
     else if (r === 'sit') {
       setStanding(false);
       setMeditate(true);
@@ -400,7 +402,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   ];
   const actions = zone === 'hall' ? hallActions : yardActions;
   const offerables = CATALOG.filter((i) => i.consumable && (inv[i.id] ?? 0) > 0);
-  const colTop = insets.top + 62;
+  const colTop = insets.top + 76; // cách thanh trên cùng một khoảng, không dính
   const panel = meditate || chore.open || chanting;
 
   return (
@@ -476,12 +478,11 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           <Pressable
             key={t.id}
             onPress={() => void placeAt(t.id)}
-            style={[s.target, t.taken && s.targetTaken, { left: ((t.nx + 1) / 2) * size.current.w - 22, top: ((1 - t.ny) / 2) * size.current.h - 22 }]}
+            style={[s.target, { left: ((t.nx + 1) / 2) * size.current.w - 22, top: ((1 - t.ny) / 2) * size.current.h - 22 }]}
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={`Đặt ở ${t.label}${t.taken ? ', thay lễ vật cũ' : ''}`}
           >
-            <View style={s.targetDot} />
           </Pressable>
         ))}
 
@@ -642,9 +643,8 @@ const s = StyleSheet.create({
   stand: { alignSelf: 'center', minHeight: TOUCH, paddingHorizontal: 18, borderRadius: 12, backgroundColor: C.gold, justifyContent: 'center' },
   standT: { color: '#17110d', fontWeight: '700' },
   chant: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' },
-  target: { position: 'absolute', width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: C.gold, backgroundColor: '#e0b15833', alignItems: 'center', justifyContent: 'center' },
-  targetTaken: { borderStyle: 'dashed', backgroundColor: '#e0b15814' },
-  targetDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.gold },
+  // vùng chạm vô hình trùng vòng sáng 3D trên bàn (cho trình đọc màn hình / kiểm thử); hình hiển thị là vòng 3D cố định
+  target: { position: 'absolute', width: 44, height: 44, borderRadius: 22 },
   hold: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 14, backgroundColor: '#120c09ee', borderWidth: 1, borderColor: C.gold },
   chore: { padding: 12, borderRadius: 14, backgroundColor: '#120c09ee', borderWidth: 1, borderColor: C.gold, gap: 6 },
   choreBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

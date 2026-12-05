@@ -95,7 +95,7 @@ export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, 
       j.armL = j.armR = -0.7 - b * 0.85;
       j.armRollL = j.armRollR = -0.35 + b * 0.25;
       j.elbowL = j.elbowR = -1.6 + b * 1.4;
-      j.robeScale = 0.5;
+      j.robeScale = 0.66;
       break;
     }
     case 'sit': {
@@ -147,10 +147,19 @@ export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, 
   }
   // Tay đang cầm đồ (đứng hoặc đi): lễ vật nâng hai tay trước ngực; chổi cầm chéo bên phải
   if (carry && (pose === 'walk' || pose === 'idle')) {
-    if (carry === 'item') {
-      j.armL = j.armR = -0.85;
-      j.armRollL = j.armRollR = -0.3;
-      j.elbowL = j.elbowR = -1.15;
+    if (carry === 'tray') {
+      // bưng mâm: hai cẳng tay đưa ngang ra trước ngang bụng trên, lòng bàn tay ngửa đỡ đáy mâm
+      j.armL = j.armR = -0.3;
+      j.armRollL = j.armRollR = -0.08;
+      j.elbowL = j.elbowR = -1.25;
+    } else if (carry === 'flowers') {
+      // ôm hoa: tay trái vòng đỡ bó hoa áp ngực, tay phải giữ cuống hoa
+      j.armL = -0.55;
+      j.armRollL = -0.5;
+      j.elbowL = -1.75;
+      j.armR = -0.45;
+      j.armRollR = -0.3;
+      j.elbowR = -1.45;
     } else {
       j.armL = -0.45;
       j.armRollL = -0.4;

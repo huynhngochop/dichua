@@ -146,6 +146,7 @@ const temple: Page = async (el, { slug }) => {
     // chạm bồ đoàn ⇒ tới ngồi; chạm mặt đất ⇒ đi tới
     const res = scene.tapScreen(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     if (res === 'taken') toast('Bồ đoàn này đã có người ngồi');
+    else if (res === 'door') void scene.enterHall().then(() => scene.go('hall'));
     else if (res === 'sit') {
       mark('walk');
       standBtn.hidden = false;

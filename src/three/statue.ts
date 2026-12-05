@@ -10,6 +10,7 @@ function sculptMesh(s: Sculpted): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(s.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(s.nor, 3));
+  if (s.col) geo.setAttribute('color', new THREE.BufferAttribute(s.col, 3));
   geo.setIndex(new THREE.BufferAttribute(s.idx, 1));
   geo.computeBoundingSphere();
   return geo;
@@ -31,6 +32,11 @@ export function addBuddha(parent: THREE.Object3D, ctx: BuildCtx, kind: StatueKin
     kind === 'zen' ? kit.bronze()
     : kind === 'vajra' ? kit.gold(0xe2b247, 0.25)
     : kit.gold(ctx.style.palette.gold, 0.27);
+  // thân điêu khắc dùng biến thể có bóng khuất nướng sẵn (vertex color)
+  const bodyAO =
+    kind === 'zen' ? kit.bronze(true)
+    : kind === 'vajra' ? kit.gold(0xe2b247, 0.25, true)
+    : kit.gold(ctx.style.palette.gold, 0.27, true);
   const seg = low ? 10 : 28;
 
   // Tòa sen: đế tròn + 3 vòng cánh sen thật (cánh cong lòng chảo, chóp uốn ra), vòng dưới úp xuống
@@ -54,9 +60,9 @@ export function addBuddha(parent: THREE.Object3D, ctx: BuildCtx, kind: StatueKin
 
   // Thân điêu khắc liền khối (SDF → Surface Nets): kiết già, ấn thiền định / xúc địa, y cà sa có nếp
   const mudra = kind === 'theravada' ? 'earth' : 'dhyana';
-  mesh(g, kit.track(sculptMesh(buddhaBody(mudra, kind === 'theravada', low))), body);
+  mesh(g, kit.track(sculptMesh(buddhaBody(mudra, kind === 'theravada', low || !!ctx.lite))), bodyAO);
   // Đầu có khuôn mặt (mắt khép, mũi, môi, cằm), tai dài, tóc xoắn ốc, nhục kế, bạch hào
-  addSculptedHead(g, ctx, body, 0, 2.62, 0.05, 0.74, { curls: true, ushnisha: kind === 'theravada' ? 'flame' : 'round', urna: kind !== 'theravada' });
+  addSculptedHead(g, ctx, body, 0, 2.62, 0.05, 0.74, { curls: true, ushnisha: kind === 'theravada' ? 'flame' : 'round', urna: kind !== 'theravada', aoMat: bodyAO });
   // Ba ngấn cổ (tam đạo)
   for (const [yy, r] of [[2.18, 0.158], [2.25, 0.152]] as const) mesh(g, new THREE.TorusGeometry(r, 0.008, 6, low ? 12 : 28), body, 0, yy, 0.025, { rx: Math.PI / 2, shadow: false });
   if (kind === 'vajra') {
@@ -98,8 +104,8 @@ export function addGuanyin(parent: THREE.Object3D, ctx: BuildCtx, height: number
   const white = kit.std(0xf3f0ea, { rough: 0.45 });
   const seg = low ? 10 : 24;
   mesh(g, cyl(0.7, 0.8, 0.3, seg), kit.std(0xe8b6b9, { rough: 0.6 }), 0, 0.15, 0);
-  mesh(g, kit.track(sculptMesh(standingBody('guanyin', low))), white);
-  addSculptedHead(g, ctx, white, 0, 3.15, 0.02, 0.5, { curls: false, ushnisha: 'none', bun: true, urna: true });
+  mesh(g, kit.track(sculptMesh(standingBody('guanyin', low || !!ctx.lite))), kit.std(0xf3f0ea, { rough: 0.45, vcolor: true }));
+  addSculptedHead(g, ctx, white, 0, 3.15, 0.02, 0.5, { curls: false, ushnisha: 'none', bun: true, urna: true, aoMat: kit.std(0xf3f0ea, { rough: 0.45, vcolor: true }) });
   // Khăn choàng trùm đầu, chừa mặt
   const veil = [[0.27, 0], [0.29, 0.12], [0.24, 0.3], [0.12, 0.42], [0, 0.45]].map(([r, h]) => new THREE.Vector2(r, h));
   mesh(g, kit.track(new THREE.LatheGeometry(veil, seg, Math.PI / 3, (Math.PI * 4) / 3)), kit.std(0xf3f0ea, { rough: 0.5, side: THREE.DoubleSide }), 0, 3.12, -0.02);
@@ -121,13 +127,12 @@ export function addKsitigarbha(parent: THREE.Object3D, ctx: BuildCtx, height: nu
   g.scale.setScalar(height / 3.4);
   parent.add(g);
   const gold = kit.gold(ctx.style.palette.gold, 0.3);
-  const robe = kit.std(0x9a3b1c, { rough: 0.55, metal: 0.2 });
   const seg = low ? 10 : 24;
   mesh(g, cyl(0.7, 0.8, 0.3, seg), kit.std(0xe8b6b9, { rough: 0.6 }), 0, 0.15, 0);
   // Áo cà sa phủ thân + vạt chéo vai
-  mesh(g, kit.track(sculptMesh(standingBody('ksitigarbha', low))), robe);
+  mesh(g, kit.track(sculptMesh(standingBody('ksitigarbha', low || !!ctx.lite))), kit.gold(ctx.style.palette.gold, 0.32, true)); // tượng thếp vàng toàn thân
   // Đầu tròn (tướng tỳ kheo) có khuôn mặt, tai dài
-  addSculptedHead(g, ctx, gold, 0, 3.13, 0.02, 0.52, { curls: false, ushnisha: 'none', urna: true });
+  addSculptedHead(g, ctx, gold, 0, 3.13, 0.02, 0.52, { curls: false, ushnisha: 'none', urna: true, aoMat: kit.gold(ctx.style.palette.gold, 0.32, true) });
   // Ngọc minh châu (tay trái, trước ngực)
   mesh(g, sph(0.075, 12, 10), kit.glow(0xfff1c2, 1.6), -0.2, 2.0, 0.42, { shadow: false });
   // Tích trượng (tay phải) với khoen trên đỉnh

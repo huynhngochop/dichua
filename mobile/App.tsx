@@ -12,7 +12,7 @@ import { isDemo } from '../src/lib/supabase';
 import type { Sect, Temple } from '../src/types';
 import { skiaSurfaceFactory } from './app/gl/skiaSurface';
 import { flushStorage } from './app/lib/storage';
-import { getLastTemple, getProfile, toast, useDoneToday } from './app/state';
+import { ensureDefaultOutfit, getLastTemple, getProfile, toast, useDoneToday } from './app/state';
 import { C } from './app/theme';
 import { AdBanner } from './app/ui/AdBanner';
 import { ToastHost } from './app/ui/kit';
@@ -85,6 +85,7 @@ function Root() {
         void claimDaily()
           .then((w) => w.gift > 0 && toast(`Quà hôm nay: +${w.gift} điểm Liên Hoa`))
           .catch(() => {});
+        void ensureDefaultOutfit();
       }
     });
     const sub = AppState.addEventListener('change', (st) => st !== 'active' && flushStorage());
@@ -181,8 +182,6 @@ function Root() {
             top={insets.top}
             sectStyle={sect}
             onOpen={(temple, s) => setOverlay({ kind: 'temple', temple, sect: s })}
-            onChant={() => setOverlay({ kind: 'chant' })}
-            onMeditate={() => setOverlay({ kind: 'meditate' })}
           />
         )}
         {tab === 'nhiemvu' && <QuestsScreen top={insets.top} onGo={(q) => void doQuest(q)} />}

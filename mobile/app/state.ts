@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getBalance, onBalance } from '../../src/lib/shop';
+import { getAvatar, getBalance, onBalance, saveAvatar } from '../../src/lib/shop';
+import { defaultOutfit } from '../../src/sim/avatar';
 import { doneToday, onProgress } from '../../src/lib/progress';
 import type { QuestId } from '../../src/data/quests';
 import type { Sect, Temple } from '../../src/types';
@@ -37,6 +38,22 @@ export function getLastTemple(): { temple: Temple; sect: Sect } | null {
   }
 }
 export const setLastTemple = (temple: Temple, sect: Sect) => kv.setItem(LAST_KEY, JSON.stringify({ temple, sect }));
+
+/**
+ * Một lần sau khi cập nhật: ai còn mặc bộ mặc định cũ (thường phục / áo lam lúc mới vào app)
+ * thì đổi sang áo tràng mặc định — nam nâu, nữ xám. Người đã tự chọn áo khác thì giữ nguyên.
+ */
+export async function ensureDefaultOutfit(): Promise<void> {
+  const KEY = 'dichua:outfit-v2';
+  if (kv.getItem(KEY)) return;
+  try {
+    const a = await getAvatar();
+    if (a.outfit === 'thuong-phuc' || a.outfit === 'ao-lam') await saveAvatar({ ...a, outfit: defaultOutfit(a.gender) });
+    kv.setItem(KEY, '1');
+  } catch {
+    // mạng lỗi: lần mở app sau thử lại
+  }
+}
 
 /** Mức đồ hoạ: mặc định thấp (không bóng đổ) để mượt trên mọi máy. */
 const GFX_KEY = 'dichua:gfx';

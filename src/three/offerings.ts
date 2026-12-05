@@ -102,6 +102,9 @@ function vase(kit: Kit, parent: THREE.Object3D, color = 0x2f5f9e): number {
   const geo = cached(kit, 'vase', () => lathe([[0, 0], [0.05, 0], [0.065, 0.03], [0.08, 0.1], [0.06, 0.18], [0.035, 0.22], [0.04, 0.25], [0.035, 0.26]], 18));
   add(parent, geo, kit.std(color, { rough: 0.25, metal: 0.05 }), 0, 0, 0);
   add(parent, cached(kit, 'vase-band', () => new THREE.TorusGeometry(0.078, 0.006, 6, 24)), kit.gold(0xd4a73c, 0.3), 0, 0.1, 0, Math.PI / 2);
+  // đánh dấu bình để khi cầm trên tay chỉ còn bó hoa (ôm hoa vào lòng, chưa cắm bình)
+  for (const c of parent.children.slice(-2)) c.userData.vase = true;
+  parent.userData.vaseTop = 0.25;
   return 0.25;
 }
 

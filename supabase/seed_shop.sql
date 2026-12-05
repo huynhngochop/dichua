@@ -24,11 +24,13 @@ insert into public.shop_items (id, category, name, description, price, color, co
 ('den-duoc', 'lamp', 'Đèn dầu bơ', 'Đèn bơ kiểu Himalaya.', 14, 16764778, true, false, null, 21),
 ('thuong-phuc', 'outfit', 'Thường phục trắng', 'Áo trắng, quần sẫm — trang phục lịch sự đi chùa.', 0, 15921126, false, true, null, 22),
 ('ao-lam', 'outfit', 'Áo lam Phật tử', 'Bộ áo lam quen thuộc của Phật tử tại gia.', 0, 5996464, false, true, null, 23),
-('ao-trang-lam', 'outfit', 'Áo tràng lam', 'Áo tràng dài màu lam, mặc khi lễ Phật.', 90, 5205918, false, false, 'bac-tong', 24),
-('ao-trang-nau', 'outfit', 'Áo tràng nâu', 'Áo tràng nâu mộc mạc theo nếp Thiền môn.', 90, 7031342, false, false, 'truc-lam', 25),
-('ao-trang-vang', 'outfit', 'Áo tràng vàng', 'Áo tràng vàng trang nghiêm.', 160, 14263866, false, false, 'khat-si', 26),
-('ao-trang-nam-tong', 'outfit', 'Áo trắng Phật tử Nam tông', 'Bộ đồ trắng giữ giới (Upāsaka) theo truyền thống Nam tông.', 70, 16513263, false, false, 'nam-tong', 27),
-('chuba-kim-cang', 'outfit', 'Áo chuba Himalaya', 'Áo choàng dài kiểu Himalaya, viền đỏ mận.', 220, 8003364, false, false, 'kim-cang', 28)
+('ao-trang-nau-pt', 'outfit', 'Áo tràng nâu Phật tử', 'Áo tràng dài màu nâu của Phật tử tại gia — trang phục mặc định của nam.', 0, 7228466, false, true, null, 24),
+('ao-trang-xam', 'outfit', 'Áo tràng xám', 'Áo tràng dài màu xám tro — trang phục mặc định của nữ.', 0, 9144966, false, true, null, 25),
+('ao-trang-lam', 'outfit', 'Áo tràng lam', 'Áo tràng dài màu lam, mặc khi lễ Phật.', 90, 5205918, false, false, 'bac-tong', 26),
+('ao-trang-nau', 'outfit', 'Áo tràng nâu', 'Áo tràng nâu mộc mạc theo nếp Thiền môn.', 90, 7031342, false, false, 'truc-lam', 27),
+('ao-trang-vang', 'outfit', 'Áo tràng vàng', 'Áo tràng vàng trang nghiêm.', 160, 14263866, false, false, 'khat-si', 28),
+('ao-trang-nam-tong', 'outfit', 'Áo trắng Phật tử Nam tông', 'Bộ đồ trắng giữ giới (Upāsaka) theo truyền thống Nam tông.', 70, 16513263, false, false, 'nam-tong', 29),
+('chuba-kim-cang', 'outfit', 'Áo chuba Himalaya', 'Áo choàng dài kiểu Himalaya, viền đỏ mận.', 220, 8003364, false, false, 'kim-cang', 30)
 on conflict (id) do update set
   category = excluded.category, name = excluded.name, description = excluded.description, price = excluded.price,
   color = excluded.color, consumable = excluded.consumable, is_free = excluded.is_free, sect_id = excluded.sect_id,

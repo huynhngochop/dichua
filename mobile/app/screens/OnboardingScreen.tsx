@@ -4,7 +4,7 @@ import { DEMO_SECTS } from '../../../src/data/demo';
 import { sendEmailCode, setDisplayName, signInDemo, verifyEmailCode } from '../../../src/lib/auth';
 import { isDemo } from '../../../src/lib/supabase';
 import { claimDaily, getAvatar, saveAvatar } from '../../../src/lib/shop';
-import { DEFAULT_AVATAR, sanitizeAvatar, type Gender } from '../../../src/sim/avatar';
+import { DEFAULT_AVATAR, defaultOutfit, sanitizeAvatar, type Gender } from '../../../src/sim/avatar';
 import { saveProfile, toast, errText } from '../state';
 import { C, TOUCH } from '../theme';
 import { Btn, k } from '../ui/kit';
@@ -60,7 +60,7 @@ export function OnboardingScreen({ onDone, insets, loginOnly }: { onDone: () => 
       // tài khoản cũ (đã có nhân vật từ web / máy khác) thì giữ nguyên
       const cur = await getAvatar();
       if (isDemo || JSON.stringify(cur) === JSON.stringify(sanitizeAvatar(DEFAULT_AVATAR))) {
-        await saveAvatar({ ...DEFAULT_AVATAR, gender, hair: gender === 'female' ? 'bun' : 'short', outfit: 'ao-lam' });
+        await saveAvatar({ ...DEFAULT_AVATAR, gender, hair: gender === 'female' ? 'bun' : 'short', outfit: defaultOutfit(gender) });
       }
       toast(`Chào mừng bạn! Nhận ${w.gift} điểm Liên Hoa`);
       onDone();

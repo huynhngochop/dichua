@@ -53,6 +53,31 @@ export interface Sculpted {
   pos: Float32Array;
   nor: Float32Array;
   idx: Uint32Array;
+  /** Bóng khuất nướng sẵn (vertex color xám): nếp y, kẽ tay, hốc mắt tối hơn ⇒ tượng rõ khối kể cả khi ít đèn. */
+  col?: Float32Array;
+}
+
+/**
+ * Ambient occlusion từ SDF: dò dọc pháp tuyến vài bước, chỗ bề mặt khác áp sát (SDF nhỏ hơn quãng đi) là chỗ khuất.
+ */
+export function bakeAO(f: SDF, s: Sculpted, step = 0.045, strength = 1.6): Sculpted {
+  const n = s.pos.length / 3;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const x = s.pos[i * 3], y = s.pos[i * 3 + 1], z = s.pos[i * 3 + 2];
+    const nx = s.nor[i * 3], ny = s.nor[i * 3 + 1], nz = s.nor[i * 3 + 2];
+    let occ = 0;
+    let w = 1;
+    for (let k = 1; k <= 5; k++) {
+      const h = k * step;
+      occ += w * Math.max(0, h - f(x + nx * h, y + ny * h, z + nz * h));
+      w *= 0.55;
+    }
+    const ao = Math.max(0.42, Math.min(1, 1 - (strength * occ) / step));
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = ao;
+  }
+  s.col = col;
+  return s;
 }
 
 /**
@@ -314,13 +339,101 @@ export function standingBodySDF(pose: 'guanyin' | 'ksitigarbha'): SDF {
   };
 }
 
+/** Trừ mềm: khoét b khỏi a, mép bo k. */
+export function ssub(a: number, b: number, k: number): number {
+  const h = Math.max(k - Math.abs(-b - a), 0) / k;
+  return Math.max(a, -b) + h * h * k * 0.25;
+}
+
+/**
+ * Đầu tượng Phật / Bồ Tát (đơn vị: đầu cao 1, mặt nhìn +z, tâm giữa đầu) theo tỉ lệ tượng truyền thống:
+ * mặt đầy tròn, đôi mày cung nối liền sống mũi, mí trên dày khép hờ nhìn xuống, mũi thẳng có cánh,
+ * môi đầy với khoé hơi cong (nụ cười từ bi), cằm tròn, má đầy, tai dài có dái tai xỏ lỗ, cổ.
+ */
+export function headSDF(): SDF {
+  const base = unionSmooth(
+    [
+      ellipsoid(0, 0.05, -0.03, 0.39, 0.46, 0.42), // hộp sọ
+      ellipsoid(0, -0.08, 0.08, 0.35, 0.4, 0.34), // khối mặt
+      ellipsoid(0.19, -0.12, 0.22, 0.15, 0.14, 0.13), // má
+      ellipsoid(-0.19, -0.12, 0.22, 0.15, 0.14, 0.13),
+      ellipsoid(0, -0.36, 0.25, 0.12, 0.085, 0.1), // cằm
+      capsule(0, -0.3, -0.05, 0, -0.62, -0.05, 0.17), // cổ
+    ],
+    0.08,
+  );
+  const sockets = [ellipsoid(0.135, 0.02, 0.42, 0.105, 0.05, 0.07), ellipsoid(-0.135, 0.02, 0.42, 0.105, 0.05, 0.07)];
+  const lids = [ellipsoid(0.135, 0.005, 0.362, 0.095, 0.045, 0.05), ellipsoid(-0.135, 0.005, 0.362, 0.095, 0.045, 0.05)];
+  const lidSlit = [capsule(0.06, -0.034, 0.405, 0.215, -0.024, 0.372, 0.006), capsule(-0.06, -0.034, 0.405, -0.215, -0.024, 0.372, 0.006)];
+  const brows = [
+    capsule(0, 0.07, 0.4, 0.13, 0.1, 0.386, 0.012),
+    capsule(0.13, 0.1, 0.386, 0.255, 0.062, 0.318, 0.011),
+    capsule(0, 0.07, 0.4, -0.13, 0.1, 0.386, 0.012),
+    capsule(-0.13, 0.1, 0.386, -0.255, 0.062, 0.318, 0.011),
+  ];
+  const nose = unionSmooth(
+    [
+      capsule(0, 0.06, 0.405, 0, -0.1, 0.462, 0.026, 0.034),
+      ellipsoid(0, -0.115, 0.46, 0.045, 0.034, 0.04),
+      ellipsoid(0.042, -0.125, 0.428, 0.03, 0.026, 0.03),
+      ellipsoid(-0.042, -0.125, 0.428, 0.03, 0.026, 0.03),
+    ],
+    0.02,
+  );
+  const lips = unionSmooth([ellipsoid(0, -0.19, 0.425, 0.085, 0.024, 0.03), ellipsoid(0, -0.228, 0.42, 0.072, 0.024, 0.03)], 0.01);
+  const mouth = [capsule(0, -0.207, 0.45, 0.088, -0.197, 0.418, 0.0055), capsule(0, -0.207, 0.45, -0.088, -0.197, 0.418, 0.0055)];
+  const philtrum = ellipsoid(0, -0.158, 0.44, 0.013, 0.026, 0.012);
+  const ears = unionSmooth(
+    [
+      ellipsoid(0.41, 0.0, -0.02, 0.034, 0.13, 0.07),
+      ellipsoid(0.415, -0.25, 0.0, 0.036, 0.12, 0.058),
+      ellipsoid(-0.41, 0.0, -0.02, 0.034, 0.13, 0.07),
+      ellipsoid(-0.415, -0.25, 0.0, 0.036, 0.12, 0.058),
+    ],
+    0.04,
+  );
+  const lobeHoles = [ellipsoid(0.425, -0.24, 0.0, 0.03, 0.055, 0.022), ellipsoid(-0.425, -0.24, 0.0, 0.03, 0.055, 0.022)];
+  return (x, y, z) => {
+    let d = base(x, y, z);
+    if (z > 0.15 && y > -0.35 && y < 0.2) {
+      for (const k of sockets) d = ssub(d, k(x, y, z), 0.03);
+      for (const k of lids) d = smin(d, k(x, y, z), 0.012);
+      for (const k of lidSlit) d = ssub(d, k(x, y, z), 0.006);
+      for (const k of brows) d = smin(d, k(x, y, z), 0.035);
+    }
+    if (z > 0.2) {
+      d = smin(d, nose(x, y, z), 0.025);
+      d = smin(d, lips(x, y, z), 0.014);
+      for (const k of mouth) d = ssub(d, k(x, y, z), 0.008);
+      d = ssub(d, philtrum(x, y, z), 0.012);
+    }
+    if (Math.abs(x) > 0.25) {
+      d = smin(d, ears(x, y, z), 0.035);
+      for (const k of lobeHoles) d = ssub(d, k(x, y, z), 0.01);
+    }
+    return d;
+  };
+}
+
 const cache = new Map<string, Sculpted>();
+/** Đầu tượng (cache theo độ phân giải). */
+export function sculptedHead(high: boolean): Sculpted {
+  const key = `head:${high}`;
+  let s = cache.get(key);
+  if (!s) {
+    const f = headSDF();
+    s = bakeAO(f, surfaceNets(f, [-0.5, -0.62, -0.5], [0.5, 0.56, 0.56], high ? 0.016 : 0.022), 0.02, 1.4);
+    cache.set(key, s);
+  }
+  return s;
+}
 /** Thân Bồ Tát đứng (cache như buddhaBody). */
 export function standingBody(pose: 'guanyin' | 'ksitigarbha', low: boolean): Sculpted {
   const key = `stand:${pose}:${low}`;
   let s = cache.get(key);
   if (!s) {
-    s = surfaceNets(standingBodySDF(pose), [-0.8, 0.26, -0.5], [0.8, 2.98, 0.62], low ? 0.045 : 0.036);
+    const f = standingBodySDF(pose);
+    s = bakeAO(f, surfaceNets(f, [-0.8, 0.26, -0.5], [0.8, 2.98, 0.62], low ? 0.045 : 0.036), 0.035);
     cache.set(key, s);
   }
   return s;
@@ -330,7 +443,8 @@ export function buddhaBody(mudra: 'dhyana' | 'earth', rightShoulderBare: boolean
   const key = `${mudra}:${rightShoulderBare}:${low}`;
   let s = cache.get(key);
   if (!s) {
-    s = surfaceNets(buddhaBodySDF(mudra, rightShoulderBare), [-1.3, 0.6, -0.65], [1.3, 2.38, 1.0], low ? 0.05 : 0.04);
+    const f = buddhaBodySDF(mudra, rightShoulderBare);
+    s = bakeAO(f, surfaceNets(f, [-1.3, 0.6, -0.65], [1.3, 2.38, 1.0], low ? 0.05 : 0.04));
     cache.set(key, s);
   }
   return s;

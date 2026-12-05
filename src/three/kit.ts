@@ -18,6 +18,8 @@ export interface MatOpts {
   transparent?: boolean;
   opacity?: number;
   flat?: boolean;
+  /** Dùng màu đỉnh (vertex color) — ví dụ bóng khuất nướng sẵn của tượng. */
+  vcolor?: boolean;
 }
 
 export type LeafShape = 'broad' | 'needle' | 'bamboo' | 'palm' | 'heart' | 'small';
@@ -47,6 +49,7 @@ export class Kit {
         transparent: o.transparent ?? false,
         opacity: o.opacity ?? 1,
         flatShading: o.flat ?? false,
+        vertexColors: o.vcolor ?? false,
       });
       if (o.emissive !== undefined) {
         m.emissive.setHex(o.emissive);
@@ -64,14 +67,14 @@ export class Kit {
     return m;
   }
 
-  gold(shade = 0xd9a945, rough = 0.3): THREE.MeshStandardMaterial {
-    if (this.noEnv) return this.std(shade, { metal: 0.35, rough: Math.max(0.35, rough), emissive: shade, emissiveIntensity: 0.12 });
-    return this.std(shade, { metal: 1, rough });
+  gold(shade = 0xd9a945, rough = 0.3, vcolor = false): THREE.MeshStandardMaterial {
+    if (this.noEnv) return this.std(shade, { metal: 0.45, rough: Math.max(0.36, rough), emissive: shade, emissiveIntensity: 0.05, vcolor });
+    return this.std(shade, { metal: 1, rough, vcolor });
   }
 
-  bronze(): THREE.MeshStandardMaterial {
-    if (this.noEnv) return this.std(0x8a6038, { metal: 0.3, rough: 0.5, emissive: 0x3a2410, emissiveIntensity: 0.25 });
-    return this.std(0x7a5230, { metal: 0.85, rough: 0.45 });
+  bronze(vcolor = false): THREE.MeshStandardMaterial {
+    if (this.noEnv) return this.std(0x8a6038, { metal: 0.3, rough: 0.5, emissive: 0x3a2410, emissiveIntensity: 0.25, vcolor });
+    return this.std(0x7a5230, { metal: 0.85, rough: 0.45, vcolor });
   }
 
   glow(color: number, intensity = 2): THREE.MeshStandardMaterial {
