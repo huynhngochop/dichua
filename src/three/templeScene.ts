@@ -96,7 +96,7 @@ const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer', 'sweep', 
 
 /** Dựng toàn cảnh một ngôi chùa: chánh điện + sân vườn + bầu trời + khách viếng. */
 export function createTempleScene(engine: EngineHost, t: TempleSceneInput, startAt: ViewName = 'gate', opts: { player?: Avatar | null } = {}): TempleScene {
-  const kit = new Kit();
+  const kit = new Kit({ noEnv: !engine.scene.environment });
   const style = resolveStyle(t.style, t);
   const nav = new NavRecorder();
   const low = engine.quality.tier === 'low';
@@ -404,6 +404,15 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       p.snap = undefined;
       const dest = grid.walkable(x, z) ? { x, z } : grid.nearestFree(x, z, 3);
       if (!dest) return resolve(false);
+      // xa quá (từ chánh điện ra góc sân) ⇒ "đi nhanh" tới gần đích rồi mới bước nốt, như khi lễ
+      if (Math.hypot(p.x - dest.x, p.z - dest.z) > 16) {
+        const near = grid.nearestFree(dest.x + (p.x > dest.x ? 3 : -3), dest.z + 3, 3);
+        if (near) {
+          p.x = near.x;
+          p.z = near.z;
+          p.y = grid.heightAt(near.x, near.z);
+        }
+      }
       if (Math.hypot(p.x - dest.x, p.z - dest.z) < 0.4) {
         if (yaw !== undefined) p.goalYaw = yaw;
         return resolve(true);

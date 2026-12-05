@@ -21,6 +21,14 @@ export interface MatOpts {
 }
 
 export class Kit {
+  /**
+   * Không có bản đồ phản chiếu môi trường (GPU điện thoại không render được texture số thực):
+   * kim loại 100% sẽ đen sì ⇒ vàng/đồng chuyển sang ít kim loại + tự phát sáng nhẹ để vẫn óng ánh.
+   */
+  readonly noEnv: boolean;
+  constructor(o: { noEnv?: boolean } = {}) {
+    this.noEnv = !!o.noEnv;
+  }
   private mats = new Map<string, THREE.Material>();
   private texs = new Map<string, THREE.Texture>();
   private extra: { dispose(): void }[] = [];
@@ -55,10 +63,12 @@ export class Kit {
   }
 
   gold(shade = 0xd9a945, rough = 0.3): THREE.MeshStandardMaterial {
+    if (this.noEnv) return this.std(shade, { metal: 0.35, rough: Math.max(0.35, rough), emissive: shade, emissiveIntensity: 0.12 });
     return this.std(shade, { metal: 1, rough });
   }
 
   bronze(): THREE.MeshStandardMaterial {
+    if (this.noEnv) return this.std(0x8a6038, { metal: 0.3, rough: 0.5, emissive: 0x3a2410, emissiveIntensity: 0.25 });
     return this.std(0x7a5230, { metal: 0.85, rough: 0.45 });
   }
 

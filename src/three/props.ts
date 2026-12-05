@@ -41,7 +41,7 @@ export class Smoke {
     let cursor = 0;
     ctx.updaters.push((t, dt) => {
       if (!this.emitters.length) return;
-      acc += dt * Math.min(60, this.emitters.length * 6);
+      acc += dt * Math.min(24, this.emitters.length * 2.5); // khói mỏng: vài hạt mỗi giây mỗi nén
       while (acc > 1) {
         acc -= 1;
         const e = this.emitters[cursor % this.emitters.length];
@@ -51,9 +51,9 @@ export class Smoke {
         this.pos[i * 3] = e.x;
         this.pos[i * 3 + 1] = e.y;
         this.pos[i * 3 + 2] = e.z;
-        this.vel[i * 3] = (Math.random() - 0.5) * 0.06;
-        this.vel[i * 3 + 1] = 0.35 + Math.random() * 0.25;
-        this.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.06;
+        this.vel[i * 3] = (Math.random() - 0.5) * 0.12;
+        this.vel[i * 3 + 1] = 0.25 + Math.random() * 0.2;
+        this.vel[i * 3 + 2] = (Math.random() - 0.3) * 0.12; // hơi trôi về phía trước, không che mặt tượng
       }
       for (let i = 0; i < this.max; i++) {
         const a = (this.age[i] += dt);
@@ -62,10 +62,10 @@ export class Smoke {
           this.col[k] = this.col[k + 1] = this.col[k + 2] = 0;
           continue;
         }
-        this.pos[k] += this.vel[k] * dt + Math.sin(t * 1.3 + i) * 0.004;
+        this.pos[k] += this.vel[k] * dt + Math.sin(t * 1.3 + i) * 0.006 * (1 + a);
         this.pos[k + 1] += this.vel[k + 1] * dt;
         this.pos[k + 2] += this.vel[k + 2] * dt + Math.cos(t * 1.1 + i) * 0.004;
-        const f = Math.min(1, a * 2) * Math.max(0, 1 - a / 5) * 0.22;
+        const f = Math.min(1, a * 2) * Math.max(0, 1 - a / 4) * 0.09;
         this.col[k] = f;
         this.col[k + 1] = f * 0.97;
         this.col[k + 2] = f * 0.92;

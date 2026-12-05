@@ -324,8 +324,16 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
     if (step === 'giveBack' && r) setChore((v) => ({ ...v, open: false }));
   };
 
+  // Bảng thiền hiện ngay (nhân vật tự đi tới bồ đoàn trống gần nhất); hết bồ đoàn thì đóng lại và báo
   const sitMeditate = async () => {
-    if (await perform('sit')) setMeditate(true);
+    setMeditate(true);
+    setStanding(false);
+    const ok = await sceneRef.current?.perform('sit');
+    if (!ok) {
+      setMeditate(false);
+      setStanding(true);
+      toast('Bồ đoàn đều có người ngồi, mời bạn đợi giây lát.');
+    }
   };
 
   // Cột phải: việc làm theo không gian (ngoài sân không ngồi thiền, trong điện không quét sân)
@@ -342,7 +350,7 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
   const yardActions: { icon: string; label: string; run: () => void }[] = [
     { icon: '🏯', label: 'Vào chánh điện', run: () => void go('hall') },
     ...(bells.yard ? [{ icon: '🔔', label: 'Thỉnh chuông', run: () => void ringBell() }] : []),
-    { icon: '🧹', label: 'Công quả', run: () => { setChore((v) => ({ ...v, open: true })); void go('walk'); } },
+    { icon: '🧹', label: 'Công quả', run: () => { setMeditate(false); setChore((v) => ({ ...v, open: true })); void go('walk'); } },
     { icon: '✍️', label: 'Lời nguyện', run: () => setSheet('prayer') },
   ];
   const actions = zone === 'hall' ? hallActions : yardActions;
@@ -402,7 +410,7 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
 
         {/* Bảng nổi phía dưới: thiền tại chỗ, công quả, đứng dậy */}
         <View style={s.bottomFloat} pointerEvents="box-none">
-          {!standing && !meditate && (
+          {!standing && !meditate && !chore.open && (
             <Pressable onPress={() => { sceneRef.current?.standUp(); setStanding(true); }} style={s.stand} accessibilityRole="button">
               <Text style={s.standT}>Đứng dậy</Text>
             </Pressable>
