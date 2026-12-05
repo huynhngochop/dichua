@@ -3,8 +3,17 @@
 const GOOGLE_SAMPLE_ANDROID_APP = 'ca-app-pub-3940256099942544~3347511713';
 const GOOGLE_SAMPLE_IOS_APP = 'ca-app-pub-3940256099942544~1458002511';
 
+// Icon dựng bằng code (dự án không lưu file ảnh) — sinh vào assets/ nếu chưa có
+const { ensureIcons, BG } = require('./scripts/gen-icon.cjs');
+ensureIcons();
+
 module.exports = ({ config }) => ({
   ...config,
+  icon: './assets/icon.png',
+  android: {
+    ...config.android,
+    adaptiveIcon: { foregroundImage: './assets/adaptive-fg.png', backgroundColor: BG },
+  },
   plugins: [
     ...(config.plugins ?? []),
     [

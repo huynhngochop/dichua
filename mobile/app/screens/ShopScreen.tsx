@@ -10,12 +10,13 @@ const CATS: ItemCategory[] = ['flower', 'fruit', 'lamp', 'outfit', 'beads', 'bra
 export const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 /** Tab Cửa hàng: lễ vật (dùng 1 lần ở chùa), trang phục và chuỗi hạt (mặc/đeo lâu dài). */
-export function ShopScreen({ top, initial }: { top: number; initial?: ItemCategory }) {
+export function ShopScreen({ top, initial, onClose, bottom = 0 }: { top: number; initial?: ItemCategory; onClose?: () => void; bottom?: number }) {
   const balance = useBalance();
   const [cat, setCat] = useState<ItemCategory>(initial ?? 'flower');
   const [items, setItems] = useState<CatalogItem[]>(CATALOG);
   const [inv, setInv] = useState<Inventory>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [bought, setBought] = useState<string | null>(null);
 
   useEffect(() => {
     void getShop().then(setItems).catch(() => {});
@@ -29,7 +30,8 @@ export function ShopScreen({ top, initial }: { top: number; initial?: ItemCatego
     try {
       const r = await buy(it.id, qty);
       setInv((v) => ({ ...v, [it.id]: r.qty }));
-      toast(it.consumable ? `Đã mua ${qty} ${it.name.toLowerCase()} — dâng ở chùa trong mục Lễ vật` : `Đã mua ${it.name} — mặc/đeo trong mục Cá nhân`);
+      setBought(`${qty > 1 ? `${qty} ` : ''}${it.name.toLowerCase()}`);
+      if (!onClose) toast(it.consumable ? `Đã mua ${qty} ${it.name.toLowerCase()} — dâng ở chùa trong mục Lễ vật` : `Đã mua ${it.name} — mặc/đeo trong mục Cá nhân`);
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -39,14 +41,14 @@ export function ShopScreen({ top, initial }: { top: number; initial?: ItemCatego
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Cửa hàng" sub="Đổi điểm Liên Hoa lấy lễ vật và trang phục" top={top} right={<Balance value={balance} />} />
+      <Header title="Cửa hàng" sub="Đổi điểm Liên Hoa lấy lễ vật và trang phục" top={top} onBack={onClose} right={<Balance value={balance} />} />
       <ChipRow>
         {CATS.map((c) => <Chip key={c} label={CATEGORY_LABEL[c]} on={c === cat} onPress={() => setCat(c)} />)}
       </ChipRow>
       <FlatList
         data={list}
         keyExtractor={(x) => x.id}
-        contentContainerStyle={{ padding: 16, gap: 10 }}
+        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: onClose && bought ? 96 : 16 }}
         renderItem={({ item }) => {
           const have = inv[item.id] ?? 0;
           const owned = !item.consumable && (item.free || have > 0);
@@ -72,6 +74,12 @@ export function ShopScreen({ top, initial }: { top: number; initial?: ItemCatego
           );
         }}
       />
+      {onClose && bought ? (
+        <View style={[s.done, { bottom: 10 + bottom }]} accessibilityLiveRegion="polite">
+          <Text style={[s.t, { flex: 1 }]} numberOfLines={2}>{`Đã mua ${bought}`}</Text>
+          <Btn label="Xong, quay lại" small onPress={onClose} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -82,4 +90,5 @@ const s = StyleSheet.create({
   t: { color: C.ink, fontSize: 15, fontWeight: '700' },
   price: { color: C.gold, fontWeight: '700', marginTop: 2 },
   own: { color: C.muted, fontWeight: '600' },
+  done: { position: 'absolute', left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#1a120df2', borderWidth: 1, borderColor: C.gold },
 });

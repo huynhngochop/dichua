@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getBalance, onBalance } from '../../src/lib/shop';
 import { doneToday, onProgress } from '../../src/lib/progress';
 import type { QuestId } from '../../src/data/quests';
+import type { Sect, Temple } from '../../src/types';
 import { kv } from './lib/storage';
 
 /** Hồ sơ người dùng trên máy (tên hiển thị + tông mặc định). */
@@ -21,6 +22,21 @@ export function getProfile(): Profile | null {
 export function saveProfile(p: Profile): void {
   kv.setItem(PROFILE_KEY, JSON.stringify({ name: p.name.trim().slice(0, 40) || 'Phật tử', sect: p.sect }));
 }
+
+/**
+ * Chùa viếng gần nhất (lưu cả bản ghi để mở lại ngay, không chờ mạng):
+ * lần sau bấm "Chùa" / mở app sẽ vào thẳng chùa này; muốn sang chùa khác thì về bản đồ.
+ */
+const LAST_KEY = 'dichua:lastTemple';
+export function getLastTemple(): { temple: Temple; sect: Sect } | null {
+  try {
+    const v = JSON.parse(kv.getItem(LAST_KEY) ?? 'null') as { temple: Temple; sect: Sect } | null;
+    return v?.temple?.id && v.sect?.id ? v : null;
+  } catch {
+    return null;
+  }
+}
+export const setLastTemple = (temple: Temple, sect: Sect) => kv.setItem(LAST_KEY, JSON.stringify({ temple, sect }));
 
 /** Mức đồ hoạ: mặc định thấp (không bóng đổ) để mượt trên mọi máy. */
 const GFX_KEY = 'dichua:gfx';

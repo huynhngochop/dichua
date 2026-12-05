@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Thử app trên máy ảo như người dùng thật, đi qua mọi chức năng chính, chụp màn hình từng bước + logcat:
-# giới thiệu → mua hoa ở cửa hàng → vào chùa → chánh điện → bàn thờ (mặt tượng) → thỉnh chuông (kiểm có tiếng)
+# giới thiệu → mua hoa ở cửa hàng → bản đồ chùa → chọn chùa trên bản đồ → vào chùa → chánh điện → bàn thờ (mặt tượng) → thỉnh chuông (kiểm có tiếng)
 # → dâng hoa vào ô trên bàn thờ → ngồi thiền → ra sân → công quả: nhận chổi, quét, hốt, đổ rác.
 # Thoát mã 1 nếu app chết, có FATAL EXCEPTION, có lỗi JS, hoặc có bước không làm được.
 set -u
@@ -64,9 +64,11 @@ if alive; then
   step "Mở Cửa hàng" "tap_ui '^Cửa hàng[|]'" 4
   step "Mua bó hoa sen" "tap_ui '^Mua 1[|]'" 4
   shot 03-cua-hang
-  step "Về tab Chùa" "tap_ui '^Chùa[|]'" 4
-  swipe_up
-  step "Chọn chùa" "tap_ui '[|]Vào (Chùa|Tịnh|Thiền|Tu viện|Wat|Viện)'" 50
+  step "Về tab Chùa (bản đồ)" "tap_ui '^Chùa[|]'" 4
+  shot 03b-ban-do
+  step "Chạm chùa trên bản đồ" "tap_ui '[|]Chùa Vĩnh Nghiêm, '" 2
+  shot 03c-the-chua
+  step "Vào chùa" "tap_ui '^Vào chùa'" 50
   shot 04-cong-chua
 
   step "Góc Chánh điện" "tap_ui '[|]Chánh điện$'" 12
@@ -87,6 +89,15 @@ if alive; then
   sleep 18
   shot 10-hoa-tren-ban-tho
 
+  # hết hoa ⇒ mua thêm ngay trong chùa (cửa hàng dạng popup), mua xong quay lại chọn lễ vật
+  step "Mở Lễ vật (hết đồ)" "tap_ui '[|]Lễ vật$' 40" 3
+  step "Mua lễ vật (popup)" "tap_ui '^Mua lễ vật'" 3
+  step "Mua 1 trong popup" "tap_ui '^Mua 1[|]'" 4
+  shot 10b-mua-trong-chua
+  step "Xong, quay lại" "tap_ui '^Xong, quay lại'" 3
+  shot 10c-quay-lai-le-vat
+  adb shell input keyevent 4; sleep 2
+
   step "Ngồi thiền" "tap_ui '[|]Ngồi thiền$' 40" 6
   shot 11-ngoi-thien
   step "Bắt đầu thiền" "tap_ui '^Bắt đầu thiền'" 8
@@ -106,6 +117,13 @@ if alive; then
   shot 16-dang-hot
   step "Bỏ thùng rác" "tap_ui '^Bỏ thùng rác' 60" 10
   shot 17-bo-rac
+
+  step "Về bản đồ" "tap_ui '[|]Về bản đồ chùa$'" 4
+  shot 18-ban-do-sau-khi-vieng
+  step "Sang tab Cửa hàng" "tap_ui '^Cửa hàng[|]'" 3
+  step "Tab Chùa ⇒ vào thẳng chùa lần trước" "tap_ui '^Chùa[|]'" 3
+  step "Đã ở trong chùa (góc Bàn thờ)" "tap_ui '[|]Bàn thờ$' 50" 8
+  shot 19-vao-lai-chua-cu
 fi
 
 adb logcat -d > "$OUT/logcat.txt"

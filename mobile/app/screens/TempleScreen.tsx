@@ -10,12 +10,12 @@ import type { OfferingKind, Prayer, Sect, Temple } from '../../../src/types';
 import { ExpoEngine, mobileQuality } from '../gl/ExpoEngine';
 import { sfx, startDrone, stopDrone, warmSounds } from '../audio/sound';
 import { kv } from '../lib/storage';
-import { errText, highGfx, toast, useBalance } from '../state';
+import { errText, highGfx, setLastTemple, toast, useBalance } from '../state';
 import { C, TOUCH } from '../theme';
 import { AdBanner } from '../ui/AdBanner';
 import { Balance, Btn, Sheet, k } from '../ui/kit';
 import { MeditatePanel } from '../ui/MeditatePanel';
-import { hex } from './ShopScreen';
+import { hex, ShopScreen } from './ShopScreen';
 import { ChantScreen } from './ChantScreen';
 
 type Zone = 'hall' | 'yard';
@@ -49,7 +49,7 @@ const ROTATE_Y = 0.004;
  * - Chạm mặt đất ⇒ đi tới; chạm bồ đoàn ⇒ tới ngồi, bảng thiền hiện ngay trên cảnh.
  * - Kéo để xoay (chỉ ngoài sân), chụm để phóng to. Không có menu dưới ⇒ banner sát đáy.
  */
-export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple: Temple; sect: Sect; onBack: () => void; onShop: () => void; insets: { top: number; bottom: number } }) {
+export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple; sect: Sect; onBack: () => void; insets: { top: number; bottom: number } }) {
   const engineRef = useRef<ExpoEngine | null>(null);
   const sceneRef = useRef<TempleScene | null>(null);
   const roomRef = useRef<LiveRoom | null>(null);
@@ -65,6 +65,11 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
   const [chanting, setChanting] = useState(false);
   const [meditate, setMeditate] = useState(false);
   const [inv, setInv] = useState<Inventory>({});
+  const [shop, setShop] = useState(false);
+  const closeShop = () => {
+    setShop(false);
+    void getInventory().then(setInv).catch(() => {});
+  };
   const [busy, setBusy] = useState(false);
   const [presence, setPresence] = useState(1);
   const [music, setMusic] = useState(kv.getItem(MUSIC_KEY) !== 'off');
@@ -74,6 +79,7 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
   useEffect(() => {
     warmSounds();
     void getInventory().then(setInv).catch(() => {});
+    setLastTemple(temple, sect);
     return () => {
       stopDrone();
       roomRef.current?.leave();
@@ -375,8 +381,9 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
         {/* Thanh trên: quay lại, tên chùa, nhạc thiền, số dư */}
         <View style={[s.top, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
           <View style={s.topRow}>
-            <Pressable onPress={onBack} style={s.back} accessibilityRole="button" accessibilityLabel="Rời chùa">
+            <Pressable onPress={onBack} style={s.back} accessibilityRole="button" accessibilityLabel="Về bản đồ chùa">
               <Text style={s.backT}>‹</Text>
+              <Text style={s.backS}>Bản đồ</Text>
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={s.name} numberOfLines={1}>{temple.name}</Text>
@@ -456,6 +463,16 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
 
       <AdBanner bottomInset={insets.bottom} />
 
+      {/* Cửa hàng dạng popup ngay trong chùa: mua xong bấm "Xong, quay lại" là về chọn lễ vật */}
+      <Modal visible={shop} animationType="slide" onRequestClose={() => closeShop()} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: C.bg }}>
+          <View style={{ flex: 1 }}>
+            <ShopScreen top={insets.top} initial="flower" onClose={() => closeShop()} />
+          </View>
+          <AdBanner bottomInset={insets.bottom} />
+        </View>
+      </Modal>
+
       <Sheet open={sheet === 'offer'} onClose={() => { setSheet(null); setPick(null); }} title={pick ? `Đặt ${pick.name.toLowerCase()} ở đâu?` : 'Dâng lễ vật'} bottom={insets.bottom}>
         {pick ? (
           <View style={{ gap: 10 }}>
@@ -492,7 +509,7 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
         ) : (
           <View style={{ gap: 10 }}>
             <Text style={k.body}>Túi đồ chưa có hoa, quả hay đèn.</Text>
-            <Btn label="Mua lễ vật ở Cửa hàng" onPress={() => { setSheet(null); onShop(); }} />
+            <Btn label="Mua lễ vật" onPress={() => setShop(true)} />
           </View>
         )}
       </Sheet>
@@ -559,7 +576,8 @@ const s = StyleSheet.create({
   top: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#120c09cc', borderRadius: 14, padding: 6, borderWidth: 1, borderColor: C.line },
   back: { width: TOUCH, height: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel },
-  backT: { color: C.ink, fontSize: 28, marginTop: -4 },
+  backT: { color: C.ink, fontSize: 24, lineHeight: 24, marginTop: -2 },
+  backS: { color: C.muted, fontSize: 9, fontWeight: '700', marginTop: -2 },
   name: { color: C.ink, fontSize: 16, fontWeight: '700' },
   meta: { color: C.muted, fontSize: 12 },
   music: { width: TOUCH, height: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },

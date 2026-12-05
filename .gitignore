@@ -12,3 +12,6 @@ mobile/ios
 mobile/.env
 mobile/dist
 .scratch
+
+# icon sinh bằng code (scripts/gen-icon.cjs)
+mobile/assets

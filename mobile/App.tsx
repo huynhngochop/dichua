@@ -12,13 +12,13 @@ import { isDemo } from '../src/lib/supabase';
 import type { Sect, Temple } from '../src/types';
 import { skiaSurfaceFactory } from './app/gl/skiaSurface';
 import { flushStorage } from './app/lib/storage';
-import { getProfile, toast, useDoneToday } from './app/state';
+import { getLastTemple, getProfile, toast, useDoneToday } from './app/state';
 import { C } from './app/theme';
 import { AdBanner } from './app/ui/AdBanner';
 import { ToastHost } from './app/ui/kit';
 import { TabBar, type Tab } from './app/ui/TabBar';
 import { OnboardingScreen } from './app/screens/OnboardingScreen';
-import { HomeScreen } from './app/screens/HomeScreen';
+import { MapScreen } from './app/screens/MapScreen';
 import { QuestsScreen } from './app/screens/QuestsScreen';
 import { ShopScreen } from './app/screens/ShopScreen';
 import { ProfileScreen } from './app/screens/ProfileScreen';
@@ -36,8 +36,10 @@ type Overlay =
   | { kind: 'meditate' }
   | { kind: 'sources' };
 
-/** Chùa gợi ý cho nhiệm vụ: chùa lớn nhất của tông người dùng chọn. */
+/** Chùa gợi ý cho nhiệm vụ: chùa viếng lần trước, chưa có thì chùa lớn nhất của tông người dùng chọn. */
 async function suggestedTemple(style: string): Promise<{ temple: Temple; sect: Sect } | null> {
+  const last = getLastTemple();
+  if (last) return last;
   const sects = await getSects();
   const sect = sects.find((s) => s.style === style) ?? sects[0];
   if (!sect) return null;
@@ -51,7 +53,13 @@ function Root() {
   const [authed, setAuthed] = useState<boolean | null>(isDemo ? true : null);
   const [tab, setTab] = useState<Tab>('chua');
   const [shopCat, setShopCat] = useState<ItemCategory | undefined>();
-  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  // Mở app: vào thẳng chùa viếng lần trước (muốn chùa khác thì bấm ‹ Bản đồ trong chùa)
+  const [overlay, setOverlay] = useState<Overlay | null>(() => {
+    const last = getLastTemple();
+    return last ? { kind: 'temple', ...last } : null;
+  });
+  // Cửa hàng mở từ màn khác (Cá nhân…) ⇒ có nút quay lại đúng màn đó
+  const [shopFrom, setShopFrom] = useState<Tab | null>(null);
   const done = useDoneToday();
   const [waiting, setWaiting] = useState(0);
   const [walletTick, setWalletTick] = useState(0);
@@ -92,6 +100,11 @@ function Root() {
         setOverlay(null);
         return true;
       }
+      if (tab === 'cuahang' && shopFrom) {
+        setTab(shopFrom);
+        setShopFrom(null);
+        return true;
+      }
       if (tab !== 'chua') {
         setTab('chua');
         return true;
@@ -99,7 +112,7 @@ function Root() {
       return false;
     });
     return () => sub.remove();
-  }, [overlay, tab]);
+  }, [overlay, tab, shopFrom]);
 
   if (authed === null) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   if (!profile || !authed) {
@@ -110,13 +123,30 @@ function Root() {
   const goShop = (cat?: ItemCategory) => {
     setOverlay(null);
     setShopCat(cat);
+    setShopFrom(tab === 'cuahang' ? null : tab);
     setTab('cuahang');
+  };
+  const backFromShop = shopFrom
+    ? () => {
+        setTab(shopFrom);
+        setShopFrom(null);
+      }
+    : undefined;
+  // Bấm tab Chùa từ tab khác ⇒ vào lại chùa lần trước; đang ở bản đồ thì vẫn ở bản đồ
+  const onTab = (t: Tab) => {
+    setShopCat(undefined);
+    setShopFrom(null);
+    if (t === 'chua' && tab !== 'chua') {
+      const last = getLastTemple();
+      if (last) setOverlay({ kind: 'temple', ...last });
+    }
+    setTab(t);
   };
 
   if (overlay) {
     switch (overlay.kind) {
       case 'temple':
-        return <TempleScreen temple={overlay.temple} sect={overlay.sect} onBack={close} onShop={() => goShop('flower')} insets={insets} />;
+        return <TempleScreen key={overlay.temple.id} temple={overlay.temple} sect={overlay.sect} onBack={() => { close(); setTab('chua'); }} insets={insets} />;
       case 'chant':
         return <ChantScreen sect={sect} onClose={close} insets={insets} />;
       case 'meditate':
@@ -147,7 +177,7 @@ function Root() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ flex: 1 }}>
         {tab === 'chua' && (
-          <HomeScreen
+          <MapScreen
             top={insets.top}
             sectStyle={sect}
             onOpen={(temple, s) => setOverlay({ kind: 'temple', temple, sect: s })}
@@ -156,14 +186,14 @@ function Root() {
           />
         )}
         {tab === 'nhiemvu' && <QuestsScreen top={insets.top} onGo={(q) => void doQuest(q)} />}
-        {tab === 'cuahang' && <ShopScreen top={insets.top} initial={shopCat} />}
+        {tab === 'cuahang' && <ShopScreen top={insets.top} initial={shopCat} onClose={backFromShop} />}
         {tab === 'canhan' && (
           <ProfileScreen top={insets.top} onShop={() => goShop('outfit')} onSources={() => setOverlay({ kind: 'sources' })} onSectChange={() => setProfile(getProfile())} />
         )}
       </View>
       {/* Banner cố định ngay trên menu dưới */}
       <AdBanner bottomInset={0} />
-      <TabBar tab={tab} onTab={(t) => { setShopCat(undefined); setTab(t); }} bottom={insets.bottom} badge={badge} />
+      <TabBar tab={tab} onTab={onTab} bottom={insets.bottom} badge={badge} />
     </View>
   );
 }
