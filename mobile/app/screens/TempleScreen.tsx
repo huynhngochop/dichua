@@ -493,7 +493,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
               <Btn label="Cất" small kind="ghost" onPress={putAway} />
             </View>
           )}
-          {!standing && !meditate && !chore.open && !holding && (
+          {!standing && !meditate && !chore.open && !holding && !chanting && (
             <Pressable onPress={() => { sceneRef.current?.standUp(); setStanding(true); }} style={s.stand} accessibilityRole="button">
               <Text style={s.standT}>Đứng dậy</Text>
             </Pressable>

@@ -29,6 +29,11 @@ tap_ui() {
   adb shell input tap $xy
 }
 
+# Chạm theo tỉ lệ màn hình — chỉ dùng khi màn đang chạy hiệu ứng liên tục (tụng kinh theo nhịp)
+# làm uiautomator không chụp được cây giao diện.
+tap_rel() { adb shell input tap $(python3 -c "print(int($1*$SW), int($2*$SH))"); }
+tap_ui_or() { tap_ui "$1" 6 || { echo "  → chạm theo vị trí ($2, $3)"; tap_rel "$2" "$3"; }; }
+
 step() { # $1 tên bước, $2 lệnh, $3 giây chờ sau đó (mặc định 3)
   echo "── $1"
   if ! eval "$2"; then echo "BƯỚC LỖI: $1"; FAIL=1; fi
@@ -102,9 +107,9 @@ if alive; then
   step "Tụng kinh" "tap_ui '[|]Tụng kinh$' 40" 3
   step "Chọn bài kinh" "tap_ui '[|]Tụng [^t]' 10" 4
   shot 10d-dang-tung
-  step "Tự gõ" "tap_ui '^Tự gõ'" 1
-  step "Gõ mõ" "tap_ui '[|]Gõ (mõ|trống pháp)$'" 1
-  step "Gõ chuông" "tap_ui '[|]Thỉnh chuông$'" 1
+  step "Tự gõ" "tap_ui_or '^Tự gõ' 0.77 0.87" 2
+  step "Gõ mõ" "tap_ui_or '[|]Gõ (mõ|trống pháp)$' 0.42 0.85" 1
+  step "Gõ chuông" "tap_ui_or '[|]Thỉnh chuông$' 0.14 0.85" 1
   shot 10e-tu-go
   step "Về chọn bài" "tap_ui '[|]Về chọn bài kinh$'" 2
   step "Đóng tụng kinh" "tap_ui '[|]Đóng tụng kinh$'" 3

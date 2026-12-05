@@ -92,7 +92,7 @@ export function MapScreen({ sectStyle, onOpen, onChant, onMeditate, top }: {
   /** Toạ độ ghim trong vùng (map_x/map_y của chùa ∈ [-0.6, 0.6]). */
   const pinAt = (r: Region, t: Temple) => ({
     x: r.x + r.w / 2 + t.map_x * (r.w * 0.72),
-    y: r.y + r.h / 2 + 14 + t.map_y * (r.h * 0.62),
+    y: r.y + r.h / 2 + 26 + t.map_y * (r.h * 0.56),
   });
 
   const focus = (x: number, y: number, animated = true) => {
