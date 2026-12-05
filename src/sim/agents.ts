@@ -209,6 +209,12 @@ function resolveOverlaps(list: Agent[], grid: NavGrid): void {
         const wb = 1 - wa;
         if (wa) tryMove(a, grid, a.x - ux * over * wa, a.z - uz * over * wa);
         if (wb) tryMove(b, grid, b.x + ux * over * wb, b.z + uz * over * wb);
+        // người phải nhường bị tường chặn ⇒ người kia nhích nốt phần còn chồng (trừ người đang lễ / ngồi)
+        const rest = min - Math.hypot(b.x - a.x, b.z - a.z);
+        if (rest > 0.01) {
+          if (wa === 0 && ra < 2) tryMove(a, grid, a.x - ux * rest, a.z - uz * rest);
+          else if (wb === 0 && rb < 2) tryMove(b, grid, b.x + ux * rest, b.z + uz * rest);
+        }
       }
     }
   }
