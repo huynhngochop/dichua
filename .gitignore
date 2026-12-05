@@ -4,3 +4,14 @@ dist
 .env.local
 .DS_Store
 supabase/.temp
+
+# app di động
+mobile/.expo
+mobile/android
+mobile/ios
+mobile/.env
+mobile/dist
+.scratch
+
+# icon sinh bằng code (scripts/gen-icon.cjs)
+mobile/assets

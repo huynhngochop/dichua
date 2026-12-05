@@ -16,6 +16,8 @@ export interface BuildCtx {
   updaters: Updater[];
   /** Ngân sách đèn điểm (point light) — giữ thấp cho máy yếu. */
   lightBudget: number;
+  /** Máy yếu (mức đồ hoạ thấp) — nội thất vẫn dựng đủ nhưng độ mịn điêu khắc tượng giảm. */
+  lite?: boolean;
   /** Ghi vật cản / mặt sàn cho người đi lại (bỏ trống ở bản đồ thu nhỏ). */
   nav?: NavRecorder;
 }

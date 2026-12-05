@@ -4,6 +4,7 @@ import { getUser } from '../lib/auth';
 import { claimDaily, donate, getAvatar, getInventory, onBalance, useItem, type Inventory } from '../lib/shop';
 import { MeditationMusic } from '../lib/music';
 import { ChantPlayer } from '../lib/chant';
+import { markDone, stamp } from '../lib/progress';
 import { fmt, h, icon, toast } from '../ui/dom';
 import { openModal, swatch } from '../ui/modal';
 import { chantPanel, openAvatar, openDonate, openShop } from '../ui/panels';
@@ -14,6 +15,7 @@ import { createStage, nextFrame } from './stage';
 import type { ViewName } from '../three/templeScene';
 
 const OFFER_TEXT: Record<OfferingKind, string> = {
+  votive: 'hoá vàng',
   incense: 'thắp một nén hương',
   flower: 'dâng hoa',
   fruit: 'dâng quả',
@@ -59,6 +61,7 @@ const temple: Page = async (el, { slug }) => {
       ),
     ),
   );
+  stamp(t.id, t.name);
   recordVisit(t).then((n) => (visitsEl.textContent = fmt(n))).catch(() => {});
   templeStats(t.id).then((st) => st && (incenseEl.textContent = fmt(st.incense_today))).catch(() => {});
   const bump = (e: HTMLElement, n = 1) => (e.textContent = fmt((parseInt(e.textContent!.replace(/\D/g, '')) || 0) + n));
@@ -114,13 +117,16 @@ const temple: Page = async (el, { slug }) => {
     if (v === 'walk') await scene.follow();
     else await scene.go(v);
   };
-  const views: [ViewName | 'walk', Parameters<typeof icon>[0], string][] = [
+  const views = ([
     ['walk', 'people', 'Đi bộ'],
     ['gate', 'gate', 'Cổng'],
     ['court', 'court', 'Sân chùa'],
     ['garden', 'eye', 'Toàn cảnh'],
-    ['inside', 'hall', 'Chánh điện'],
-  ];
+    ['hall', 'hall', 'Chánh điện'],
+    ['inside', 'eye', 'Bàn thờ chính'],
+    ['guanyin', 'eye', 'Quan Âm'],
+    ['ksitigarbha', 'eye', 'Địa Tạng'],
+  ] as [ViewName | 'walk', Parameters<typeof icon>[0], string][]).filter(([v]) => v === 'walk' || scene.available.includes(v as ViewName));
   s.hud.append(
     h('nav', { class: 'panel views', 'aria-label': 'Góc nhìn' },
       ...views.map(([v, ic, label]) => {
@@ -138,7 +144,14 @@ const temple: Page = async (el, { slug }) => {
   const onUp = (e: PointerEvent) => {
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
     const r = canvas.getBoundingClientRect();
-    if (scene.walkToScreen(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)) {
+    // chạm bồ đoàn ⇒ tới ngồi; chạm mặt đất ⇒ đi tới
+    const res = scene.tapScreen(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    if (res === 'taken') toast('Bồ đoàn này đã có người ngồi');
+    else if (res === 'door') void scene.enterHall().then(() => scene.go('hall'));
+    else if (res === 'sit') {
+      mark('walk');
+      standBtn.hidden = false;
+    } else if (res === 'walk') {
       mark('walk');
       standBtn.hidden = true;
     }
@@ -249,6 +262,61 @@ const temple: Page = async (el, { slug }) => {
   const act = (ic: Parameters<typeof icon>[0], label: string, fn: () => void) =>
     h('button', { class: 'act', onclick: () => { startMusic(); fn(); }, title: label }, icon(ic), h('span', null, label));
   const prayerPanel = buildPrayerPanel(t.id);
+
+  // Công quả quét sân: nhận chổi → quét lá → hốt → bỏ thùng rác → trả chổi
+  const choreInfo = h('p', { class: 'muted' });
+  const cBtn = (label: string, fn: () => Promise<unknown>) => {
+    const b = h('button', { class: 'btn btn--ghost btn--sm' }, label);
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      void fn().finally(() => {
+        b.disabled = false;
+        drawChore();
+      });
+    });
+    return b;
+  };
+  const chorePanel = h('div', { class: 'panel prayers', hidden: true, role: 'dialog', 'aria-label': 'Công quả quét sân' });
+  let choreTimer = 0;
+  function drawChore(): void {
+    const c = scene.chores;
+    const st = c.status();
+    choreInfo.textContent = `Lá trên sân ${st.loose} · trong đống ${st.pile} · trên ky ${st.carried}`;
+    const btns =
+      c.phase === 'idle'
+        ? [cBtn('Nhận chổi', () => c.take())]
+        : [
+            cBtn('Quét lá', async () => {
+              if (!(await c.sweep())) toast('Sân đã sạch lá. Hốt đống lá rồi bỏ vào thùng rác nhé.');
+            }),
+            cBtn('Hốt lá', () => c.scoop()),
+            cBtn('Bỏ thùng rác', async () => {
+              const n = await c.dump();
+              if (n > 0) {
+                markDone('sweep');
+                toast(`Đã dọn ${n} chiếc lá. Công quả tròn đầy!`);
+              }
+            }),
+            cBtn('Trả chổi', () => c.giveBack()),
+          ];
+    chorePanel.replaceChildren(
+      h('div', { class: 'row row--between' }, h('h2', null, 'Công quả quét sân'), h('button', { class: 'iconbtn', 'aria-label': 'Đóng', onclick: () => toggleChores(false) }, icon('close'))),
+      choreInfo,
+      h('div', { class: 'row' }, ...btns),
+    );
+  }
+  function toggleChores(open = chorePanel.hidden): void {
+    chorePanel.hidden = !open;
+    clearInterval(choreTimer);
+    if (!open) return;
+    drawChore();
+    void go('court');
+    choreTimer = window.setInterval(() => {
+      if (!chorePanel.isConnected || chorePanel.hidden) return clearInterval(choreTimer);
+      const st = scene.chores.status();
+      choreInfo.textContent = `Lá trên sân ${st.loose} · trong đống ${st.pile} · trên ky ${st.carried}`;
+    }, 800);
+  }
   s.hud.append(
     h('div', { class: 'panel actions', role: 'toolbar', 'aria-label': 'Cúng dường' },
       act('incense', 'Thắp hương', () => void incense()),
@@ -264,6 +332,7 @@ const temple: Page = async (el, { slug }) => {
       act('pen', 'Tụng kinh', () => chantUi.show()),
       act('hall', 'Ngồi thiền', () => void arrive('sit')),
       act('pen', 'Lời nguyện', () => prayerPanel.toggle()),
+      act('people', 'Công quả', () => toggleChores()),
       act('map', 'Cửa hàng', () => void openShop('beads', (i) => (inv = i))),
       act('people', 'Nhân vật', () => myLook && void openAvatar(myLook, (a) => {
         myLook = a;
@@ -272,6 +341,7 @@ const temple: Page = async (el, { slug }) => {
       })),
     ),
     prayerPanel.el,
+    chorePanel,
     chantUi.el,
   );
 

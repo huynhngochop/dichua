@@ -37,6 +37,16 @@ do $$ begin perform public.save_avatar('{"outfit":"chuba-kim-cang"}'); raise exc
 select 'visit1' as check, public.record_visit((select id from public.temples where slug = 'bai-dinh'));
 select 'visit2' as check, public.record_visit((select id from public.temples where slug = 'bai-dinh'));
 
+-- Nhiệm vụ: có lượt viếng + lễ vật hôm nay ⇒ nhận được; chưa dâng hương ⇒ bị chặn; mỗi ngày 1 lần
+select 'quest visit' as check, public.claim_quest('visit');
+select 'quest offer' as check, public.claim_quest('offer');
+select 'quest chant' as check, public.claim_quest('chant');
+do $$ begin perform public.claim_quest('visit'); raise exception 'FAIL: nhận 2 lần'; exception when sqlstate 'P0001' then raise notice 'ok: mỗi nhiệm vụ 1 lần/ngày'; end $$;
+do $$ begin perform public.claim_quest('incense'); raise exception 'FAIL: chưa thắp hương'; exception when sqlstate 'P0001' then raise notice 'ok: chặn nhiệm vụ chưa làm'; end $$;
+do $$ begin perform public.claim_quest('hack'); raise exception 'FAIL'; exception when sqlstate 'P0001' then raise notice 'ok: chặn nhiệm vụ lạ'; end $$;
+select 'streak' as check, current, best from public.streaks;
+do $$ begin if (select count(*) from public.quest_claims) <> 3 then raise exception 'FAIL: số nhiệm vụ đã nhận'; end if; end $$;
+
 -- RLS: người khác không thấy ví / túi đồ của người này; không ghi thẳng vào ví được
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
 select 'other sees wallets' as check, count(*) from public.wallets;

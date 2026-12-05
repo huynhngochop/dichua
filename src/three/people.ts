@@ -78,10 +78,22 @@ const PARTS: PartDef[] = [
     bind: 'hairLong', slot: 'hair', paired: false,
     geo: () => merge([at(new THREE.SphereGeometry(0.114, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), 0, 0.124, 0, 0.96, 1.12, 1.05), at(S(1, 12, 10), 0, 0.0, -0.07, 0.105, 0.2, 0.055)]),
   },
-  { bind: 'robe', slot: 'robe', paired: false, double: true, geo: () => lathe([[0.175, 0], [0.2, -0.12], [0.24, -0.4], [0.3, -0.7], [0.34, -0.88]], 20) },
+  // Áo tràng: hai vạt trước / sau rủ thẳng tới mắt cá, xẻ hai bên hông (không xoè như váy)
+  {
+    bind: 'robe', slot: 'robe', paired: false, double: true,
+    geo: () => {
+      const prof = [[0.178, 0], [0.19, -0.14], [0.2, -0.45], [0.215, -0.75], [0.225, -0.9]].map(([r, y]) => new THREE.Vector2(r, y));
+      const front = new THREE.LatheGeometry(prof, 10, -1.2, 2.4);
+      const back = new THREE.LatheGeometry(prof, 10, Math.PI - 1.25, 2.5);
+      // phần trên kín quanh hông (đường xẻ bắt đầu từ ngang đùi)
+      const top = new THREE.LatheGeometry([[0.178, 0], [0.19, -0.14], [0.196, -0.3]].map(([r, y]) => new THREE.Vector2(r, y)), 18);
+      return merge([front, back, top]);
+    },
+  },
   { bind: 'beads', slot: 'beads', paired: false, geo: () => new THREE.TorusGeometry(0.13, 0.011, 6, 36) },
-  { bind: 'upperArm', slot: 'top', paired: true, geo: () => capsule(0.048, 0.2) },
-  { bind: 'foreArm', slot: 'top', paired: true, geo: () => capsule(0.04, 0.18) },
+  // ống tay áo (dài hơn xương một chút để khuỷu không hở khi gập tay)
+  { bind: 'upperArm', slot: 'top', paired: true, geo: () => capsule(0.052, 0.24) },
+  { bind: 'foreArm', slot: 'top', paired: true, geo: () => capsule(0.045, 0.21) },
   { bind: 'hand', slot: 'skin', paired: true, geo: () => at(S(0.045, 10, 8), 0, -0.05, 0.005, 0.75, 1.25, 0.5) },
   { bind: 'bracelet', slot: 'bracelet', paired: false, geo: () => new THREE.TorusGeometry(0.04, 0.009, 6, 20) },
   { bind: 'thigh', slot: 'bottom', paired: true, geo: () => capsule(0.075, 0.3) },
@@ -197,7 +209,7 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         const s = slots.get(a.id);
         const look = looks.get(a.id);
         if (s === undefined || !look) continue;
-        const J = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3);
+        const J = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3, a.carry);
         const fem = look.gender === 'female';
         const L = lookOf(look);
         const k = look.height / 1.7;
@@ -237,7 +249,7 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         put('hairBun', s, look.hair === 'bun' ? head : null);
         put('hairLong', s, look.hair === 'long' ? head : null);
         if (L.robe && L.robeLen > 0) {
-          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : 1));
+          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : a.pose === 'kneel' ? 1.35 : 1));
           out.multiplyMatrices(pelvis, tr.makeTranslation(0, 0.1, 0)).multiply(tmp);
           put('robe', s, out);
         } else put('robe', s, null);

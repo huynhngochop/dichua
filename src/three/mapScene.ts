@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Engine, addLights, addSky } from './engine';
+import { addLights, addSky, type EngineHost } from './engine';
 import { Kit } from './kit';
 import { createRng, fbm, makeNoise2D } from '../lib/rng';
 import { resolveStyle, STYLES } from './styles';
@@ -35,8 +35,8 @@ const SPREAD = 80;
 const SIZE_SCALE = [0.3, 0.38, 0.5];
 
 /** Bản đồ 3D của một tông: đảo địa hình + mô hình thu nhỏ từng chùa (lớn nhỏ theo quy mô). */
-export function createMapScene(engine: Engine, styleKey: string, temples: MapTemple[]): MapScene {
-  const kit = new Kit();
+export function createMapScene(engine: EngineHost, styleKey: string, temples: MapTemple[]): MapScene {
+  const kit = new Kit({ noEnv: !engine.scene.environment });
   const base = STYLES[styleKey] ?? STYLES['bac-tong'];
   const P = base.palette;
   const rng = createRng('map:' + styleKey);

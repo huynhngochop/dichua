@@ -2,7 +2,7 @@ import { NavGrid } from './navgrid';
 
 /** Một chỗ để người đến đứng/lễ/ngồi (điểm tham quan cho NPC và hành động của người chơi). */
 export interface Spot {
-  kind: 'offer' | 'cushion' | 'donate' | 'view' | 'entry' | 'gate' | 'pray';
+  kind: 'offer' | 'cushion' | 'donate' | 'view' | 'entry' | 'gate' | 'pray' | 'furnace';
   /** Chỗ đứng trên lưới (luôn đi tới được). */
   x: number;
   z: number;

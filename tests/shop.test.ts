@@ -23,7 +23,8 @@ test('nhân vật: dữ liệu lạ từ mạng bị lọc về giá trị an to
   const a = sanitizeAvatar({ gender: 'x', skin: 123, hair: '<script>', outfit: 'chuoi-bo-de', beads: 'ao-lam', height: 99 });
   assert.equal(a.gender, 'male');
   assert.equal(a.hair, 'short');
-  assert.equal(a.outfit, 'thuong-phuc', 'chuỗi hạt không được dùng làm áo');
+  assert.equal(a.outfit, 'ao-trang-nau-pt', 'chuỗi hạt không được dùng làm áo ⇒ về áo tràng mặc định của nam');
+  assert.equal(sanitizeAvatar({ gender: 'female' }).outfit, 'ao-trang-xam', 'nữ mặc định áo tràng xám');
   assert.equal(a.beads, null, 'áo không được dùng làm chuỗi');
   assert.ok(a.height >= 1.5 && a.height <= 1.9);
   const r = createRng(3);

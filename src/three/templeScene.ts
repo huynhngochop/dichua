@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Engine, addLights, addSky, type View } from './engine';
+import { addLights, addSky, type EngineHost, type View } from './engine';
 import { Kit } from './kit';
 import { createRng } from '../lib/rng';
 import { resolveStyle, type StyleOverrides } from './styles';
@@ -7,17 +7,43 @@ import { buildHall } from './halls';
 import { buildGarden } from './garden';
 import { Smoke } from './props';
 import { optimizeStatic } from './optimize';
-import { cyl, mesh, sph, type BuildCtx } from './ctx';
+import type { BuildCtx } from './ctx';
 import { NavRecorder, type Spot } from '../sim/navrec';
 import { Crowd } from '../sim/crowd';
 import { goTo, makeAgent, setPose, type Agent, type Pose } from '../sim/agents';
 import { randomPilgrim, sanitizeAvatar, type Avatar } from '../sim/avatar';
 import { createProceduralPeople, type PeopleView } from './people';
 import { createGlbPeople, hasGlb } from './glbPeople';
+import { createChoreTools, createLeaves } from './chores';
+import { ALTAR_SLOTS, buildOffering, flickerFlames, type OfferingKind } from './offerings';
 
-export type ViewName = 'gate' | 'court' | 'garden' | 'inside';
+export type ViewName = 'gate' | 'court' | 'garden' | 'hall' | 'inside' | 'guanyin' | 'ksitigarbha';
+/** Góc nhìn trong chánh điện: camera đứng yên, không xoay. */
+export interface OfferItem {
+  id: string;
+  kind: OfferingKind;
+  color: number;
+}
+
+export const HALL_VIEWS: readonly ViewName[] = ['hall', 'inside', 'guanyin', 'ksitigarbha'];
 /** Việc người chơi làm sau khi đi tới đúng chỗ. */
 export type PlayerAct = 'offer' | 'donate' | 'kneel' | 'sit' | 'bow';
+
+/** Công quả quét sân: nhận chổi → quét lá thành đống → hốt → bỏ thùng rác → trả chổi. */
+export type ChorePhase = 'idle' | 'broom' | 'carry';
+export interface Chores {
+  readonly phase: ChorePhase;
+  /** Lá còn rải trên sân / trong đống / đang trên ky. */
+  status(): { loose: number; pile: number; carried: number };
+  take(): Promise<boolean>;
+  /** Đi tới chỗ nhiều lá gần nhất và quét dồn về đống; trả về số lá quét được (0 = sân đã sạch). */
+  sweep(): Promise<number>;
+  /** Đi tới đống lá và hốt lên ky. */
+  scoop(): Promise<number>;
+  /** Đổ lá trên ky vào thùng rác; trả về số lá đã đổ. */
+  dump(): Promise<number>;
+  giveBack(): Promise<boolean>;
+}
 
 export interface TempleSceneInput {
   slug: string;
@@ -29,6 +55,8 @@ export interface TempleSceneInput {
 
 export interface TempleScene {
   views: Record<ViewName, View>;
+  /** Các góc nhìn có trong chùa này (chùa nhỏ có thể không có bàn thờ phụ). */
+  readonly available: ViewName[];
   /** Bay camera tới góc nhìn cố định (thoát chế độ theo nhân vật). */
   go(name: ViewName): Promise<void>;
   /** Camera theo sau nhân vật của mình. */
@@ -53,15 +81,47 @@ export interface TempleScene {
   offerFruit(color?: number): void;
   lightLamp(): void;
   dropCoin(): void;
+  /** Chạm màn hình: trúng bồ đoàn ⇒ đi tới ngồi ('sit'), bồ đoàn có người ('taken'), mặt đất ⇒ đi tới ('walk'). */
+  tapScreen(nx: number, ny: number): 'sit' | 'walk' | 'taken' | 'door' | `slot:${string}` | null;
+  /** Nhân vật đang trong chánh điện hay ngoài sân (để hiện đúng bộ nút). */
+  zone(): 'hall' | 'yard';
+  /** Nhân vật đi vào trong chánh điện (đứng giữa lối, nhìn về bàn thờ); đã ở trong thì thôi. */
+  enterHall(): Promise<boolean>;
+  /** Nhân vật ra sân (giữa sân trước chánh điện); đã ở ngoài thì thôi. */
+  leaveHall(): Promise<boolean>;
+  /** Có chuông để thỉnh ngoài sân (lầu chuông) / trong chánh điện. */
+  readonly bells: { yard: boolean; hall: boolean };
+  /** Đi tới quả chuông gần nhất của không gian đó rồi thỉnh; true khi đã thỉnh. */
+  ringBellAt(where: 'hall' | 'yard'): Promise<boolean>;
+  /** Các ô đặt lễ vật trên bàn lễ và ô nào đã có đồ. */
+  altarSlots(): { id: string; label: string; taken: boolean }[];
+  /** Cầm lễ vật trên tay đi tới bàn lễ, nâng lên rồi đặt vào ô đã chọn. */
+  offerItem(item: OfferItem, slotId: string): Promise<boolean>;
+  /** Cầm lễ vật trên tay (null = cất đi) rồi tự đi tới trước bàn lễ; true khi đã tới. */
+  holdItem(item: OfferItem | null): Promise<boolean>;
+  /** Chùa có lò hoá vàng. */
+  readonly hasFurnace: boolean;
+  /** Đi tới lò hoá vàng, vái rồi bỏ vàng mã vào lò (lửa bùng lên). */
+  burnVotive(): Promise<boolean>;
+  /** Lễ vật đang cầm trên tay. */
+  heldItem(): OfferItem | null;
+  /**
+   * Đang cầm lễ vật và đứng sát bàn lễ ⇒ toạ độ màn hình (NDC) của các ô tròn đặt được trên bàn;
+   * ngược lại null. Giao diện vẽ ô tròn tại đó để chạm chọn.
+   */
+  altarTargets(): { id: string; label: string; taken: boolean; nx: number; ny: number }[] | null;
+  /** Nâng lễ vật đang cầm ngang trán rồi đặt vào ô; trả về lễ vật đã đặt. */
+  placeHeld(slotId: string): Promise<OfferItem | null>;
+  chores: Chores;
   dispose(): void;
   stats: { before: number; after: number };
 }
 
-const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer'];
+const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer', 'sweep', 'scoop'];
 
 /** Dựng toàn cảnh một ngôi chùa: chánh điện + sân vườn + bầu trời + khách viếng. */
-export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: ViewName = 'gate', opts: { player?: Avatar | null } = {}): TempleScene {
-  const kit = new Kit();
+export function createTempleScene(engine: EngineHost, t: TempleSceneInput, startAt: ViewName = 'gate', opts: { player?: Avatar | null } = {}): TempleScene {
+  const kit = new Kit({ noEnv: !engine.scene.environment });
   const style = resolveStyle(t.style, t);
   const nav = new NavRecorder();
   const low = engine.quality.tier === 'low';
@@ -73,6 +133,7 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
     updaters: [],
     lightBudget: low ? 1 : 4,
     nav,
+    lite: low,
   };
   // Bản nhẹ vẫn giữ nội thất (tượng, lư hương) vì là trọng tâm trải nghiệm
   const interiorCtx: BuildCtx = { ...ctx, lod: 'high' };
@@ -82,9 +143,20 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
   const smoke = new Smoke(ctx);
   engine.scene.add(smoke.points);
 
+  // đo từng giai đoạn dựng (log trên máy để tìm chỗ chậm)
+  const T0 = Date.now();
+  let Tl = T0;
+  const phases: string[] = [];
+  const mark = (n: string) => {
+    const t = Date.now();
+    phases.push(`${n} ${t - Tl}`);
+    Tl = t;
+  };
   const hallZ = -(8 + style.size * 3);
   const hall = buildHall(root, interiorCtx, smoke, 0, hallZ);
+  mark('điện');
   const garden = buildGarden(root, ctx, hall, hallZ);
+  mark('sân');
 
   const P = style.palette;
   const radius = Math.max(garden.groundR * 0.55, 40);
@@ -94,12 +166,33 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
   });
   addSky(engine.scene, P.skyTop, P.skyBottom, sunDir, P.fog, style.fogDensity);
   const stats = optimizeStatic(root);
+  mark('gộp');
 
   // ───── Người: lưới đi lại, đám đông, nhân vật ─────
   const grid = nav.build(...garden.navBounds);
   const spots: Spot[] = nav.spots;
+  mark('lưới');
   const peopleRng = createRng(t.slug + ':people:' + Date.now());
-  const npcMax = low ? 5 : 12;
+
+  // Lá rụng trên sân lát (chỉ ô đi được, không lên nền chánh điện)
+  const leafSpots: { x: number; z: number; y: number }[] = [];
+  const leafTarget = low ? 70 : 110 + style.size * 40;
+  const Y = garden.yard;
+  for (let k = 0; leafSpots.length < leafTarget && k < leafTarget * 20; k++) {
+    // lá rụng thành từng cụm dưới gió
+    const cx = ctx.rng.range(Y.x0 + 1, Y.x1 - 1);
+    const cz = ctx.rng.range(hall.front + 2, Y.z1 - 1);
+    for (let j = 0; j < 6 && leafSpots.length < leafTarget; j++) {
+      const lx = cx + ctx.rng.range(-1.2, 1.2);
+      const lz = cz + ctx.rng.range(-1.2, 1.2);
+      if (!grid.walkable(lx, lz) || grid.heightAt(lx, lz) > 0.3) continue;
+      leafSpots.push({ x: lx, z: lz, y: grid.heightAt(lx, lz) + (Math.abs(lx) < 1.7 ? 0.11 : 0.07) }); // lối giữa lát cao hơn sân
+    }
+  }
+  const leaves = createLeaves(engine.scene, kit, ctx.rng, ctx.updaters, leafSpots);
+  const tools = createChoreTools(engine.scene, kit);
+  // Khách viếng theo quy mô chùa (chánh điện lớn đông người hơn)
+  const npcMax = low ? 3 + style.size * 2 : 6 + style.size * 8;
   let view: PeopleView = createProceduralPeople(engine.scene, kit, npcMax + 22, engine.quality.shadows);
   const looks = new Map<string, Avatar>();
   const setLook = (id: string, a: Avatar) => {
@@ -118,6 +211,8 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
     },
   });
   crowd.populate();
+  mark('người');
+  console.warn(`[dichua] giai đoạn (ms): ${phases.join(' · ')} · tổng ${Date.now() - T0}`);
   if (hasGlb()) {
     // model người thật: tải nền, xong thì thay bản dựng bằng code
     void createGlbPeople(engine.scene, engine.quality.shadows)
@@ -146,31 +241,70 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
     gate: { pos: new THREE.Vector3(0, 2.4, garden.gateZ + 16), target: new THREE.Vector3(0, 4, hallZ) },
     court: { pos: new THREE.Vector3(garden.courtW * 0.32, 5, garden.courtMidZ + 4), target: new THREE.Vector3(0, 4, hallZ) },
     garden: { pos: new THREE.Vector3(-garden.groundR * 0.42, 24 + style.size * 4, garden.gateZ + 26), target: new THREE.Vector3(0, 2, garden.courtMidZ - 4) },
+    hall: { pos: hall.overview.pos.clone(), target: hall.overview.target.clone() },
     inside: { pos: hall.inside.clone(), target: hall.inside.clone().addScaledVector(inDir, 4).setY(hall.altar.y - 0.3) },
+    guanyin: { pos: hall.inside.clone(), target: hall.altar.clone() },
+    ksitigarbha: { pos: hall.inside.clone(), target: hall.altar.clone() },
   };
+  const available: ViewName[] = ['gate', 'court', 'garden', 'hall', 'inside'];
+  for (const a of hall.sideAltars) {
+    views[a.kind] = { pos: a.eye.clone(), target: a.face.clone() };
+    available.push(a.kind);
+  }
 
   const c = engine.controls;
   let following = false;
+  /**
+   * Trong chánh điện camera đứng cố định ở góc bao quát (cửa nhìn vào), chỉ lia nhẹ theo nhân vật:
+   * không áp sát, không chúi xuống nền gạch khi đi lại.
+   */
+  let hallCam = false;
   const limits = (name: ViewName | 'follow') => {
     if (name === 'follow') {
       c.minDistance = 1.6;
       c.maxDistance = 14;
       c.enablePan = false;
-    } else if (name === 'inside') {
-      c.minDistance = 0.5;
-      c.maxDistance = 6;
+    } else if ((HALL_VIEWS as readonly string[]).includes(name)) {
+      // chánh điện: đứng yên theo góc đặt sẵn, chỉ cho lại gần/ra xa chút ít
+      const d = engine.camera.position.distanceTo(c.target);
+      c.minDistance = d * 0.6;
+      c.maxDistance = d * 1.15;
       c.enablePan = false;
+      c.enableRotate = false;
+      return;
     } else {
       c.minDistance = 4;
       c.maxDistance = garden.groundR * 0.9;
       c.enablePan = true;
     }
   };
+  const inHall = (x: number, z: number) => Math.abs(x) < hall.width / 2 - 0.5 && z < hall.front - 2 && z > hallZ - hall.depth / 2;
+  /** Giữ điểm trong lòng chánh điện, phía trước bàn thờ (không ra sau tượng, không xuyên vách). */
+  const keepInHall = (v: THREE.Vector3) => {
+    const hw = hall.width / 2 - 0.7;
+    v.x = Math.max(-hw, Math.min(hw, v.x));
+    v.z = Math.max(hall.offering.z + 1.2, Math.min(hall.front - 0.4, v.z));
+  };
   const relax = () => {
+    c.enableRotate = true;
     c.minDistance = 0.1;
     c.maxDistance = Infinity;
   };
+  /**
+   * Màn dọc của điện thoại rất hẹp ngang ⇒ nới góc nhìn theo tỉ lệ màn hình để thấy bao quát:
+   * chánh điện ~84° ngang, ngoài sân ~66°.
+   */
+  const fitFov = (name: ViewName | 'follow') => {
+    const cam = engine.camera;
+    const inHall = (HALL_VIEWS as readonly string[]).includes(name);
+    const h = ((inHall ? 84 : 66) * Math.PI) / 180;
+    const v = (2 * Math.atan(Math.tan(h / 2) / Math.max(0.3, cam.aspect)) * 180) / Math.PI;
+    cam.fov = Math.min(inHall ? 100 : 82, Math.max(45, v));
+    cam.updateProjectionMatrix();
+  };
+  if (!available.includes(startAt)) startAt = 'inside';
   engine.setView(views[startAt]);
+  fitFov(startAt);
   limits(startAt);
 
   // ───── Cập nhật mỗi khung hình ─────
@@ -187,7 +321,7 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
       const dx = fx * input.f - fz * input.r;
       const dz = fz * input.f + fx * input.r;
       const len = Math.hypot(dx, dz) || 1;
-      if (player.pose !== 'walk' && player.pose !== 'idle') release();
+      release();
       player.snap = undefined;
       player.onArrive = undefined;
       player.dest = undefined;
@@ -196,12 +330,32 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
     }
     crowd.update(dt);
     view.update(crowd.agents, time);
+    // Cửa chánh điện: mở dần khi có người trong ~2.8 m, khép lại khi vắng
+    for (const d of hall.doors) {
+      const near = crowd.agents.some((a) => Math.hypot(a.x - d.center.x, a.z - d.center.z) < 2.8);
+      d.open += ((near ? 1 : 0) - d.open) * Math.min(1, dt * 3);
+      const ang = d.open * 1.45;
+      d.hinges[0].rotation.y = ang;
+      d.hinges[1].rotation.y = -ang;
+    }
+    if (player && hallCam) {
+      if (!inHall(player.x, player.z)) {
+        hallCam = false;
+        void api.follow();
+      } else {
+        const ov = hall.overview;
+        const tx = ov.target.x + (player.x - ov.target.x) * 0.35;
+        c.target.x += (tx - c.target.x) * Math.min(1, dt * 2);
+      }
+    }
     if (player) {
       if (following) {
         head.set(player.x, player.y + 1.45, player.z);
         const d = head.clone().sub(c.target);
         engine.camera.position.add(d);
         c.target.copy(head);
+        // trong chánh điện: camera không lọt ra sau tượng / xuyên tường (màn đen)
+        if (inHall(player.x, player.z)) keepInHall(engine.camera.position);
       }
       const moved = Math.hypot(player.x - lastSent.x, player.z - lastSent.z) > 0.05 || player.pose !== lastSent.pose || Math.abs(player.yaw - lastSent.yaw) > 0.2;
       if (moved && api.onPlayerMove) {
@@ -213,13 +367,6 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
   engine.setUpdaters(updaters);
 
   // ───── Lễ vật (hiệu ứng tại chỗ) ─────
-  const dyn = (o: THREE.Object3D) => {
-    o.userData.dynamic = true;
-    hall.interior.add(o);
-  };
-  let flowers = 0;
-  let fruits = 0;
-  let lamps = 0;
   const off = hall.offering;
   const local = (x: number, y: number, z: number) => hall.interior.worldToLocal(new THREE.Vector3(off.x + x, off.y + y, off.z + z));
 
@@ -272,31 +419,332 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
     sit: ['cushion'],
   };
 
+  // ───── Lễ vật trên bàn lễ: mỗi ô 1 món; đặt vào ô đã có đồ thì thay món cũ ─────
+  const offerRoot = new THREE.Group();
+  offerRoot.userData.dynamic = true;
+  hall.interior.add(offerRoot);
+  const slotObjs = new Map<string, THREE.Group>();
+  let held: THREE.Group | null = null;
+  let heldInfo: OfferItem | null = null;
+  /** Ôm hoa (bó hoa, bỏ bình) hay bưng bằng hai tay (mâm quả, đèn, chậu lan). */
+  const carryOf = (item: OfferItem) => (item.kind === 'flower' && item.id !== 'hoa-lan' ? 'flowers' : 'tray');
+  const takeInHand = (item: OfferItem | null) => {
+    held?.removeFromParent();
+    held = null;
+    heldInfo = item;
+    if (player) player.carry = item ? carryOf(item) : undefined;
+    if (!item) return;
+    const obj = buildOffering(kit, item.id, item.kind, item.color);
+    const wrap = new THREE.Group(); // khung để nghiêng / dời gốc bó hoa
+    wrap.add(obj);
+    if (carryOf(item) === 'flowers') {
+      for (const c of obj.children) if (c.userData.vase) c.visible = false;
+      obj.position.y = -(obj.userData.vaseTop ?? 0.25) - 0.05; // cuống hoa nằm trong tay
+      obj.rotation.x = -0.35; // ngả vào vai
+      wrap.scale.setScalar(0.8);
+    } else wrap.scale.setScalar(0.72);
+    held = wrap;
+    engine.scene.add(held);
+  };
+  /** Chỗ đứng trước bàn lễ (spot "offer" gần giữa nhất). */
+  const altarStand = () => spots.filter((s) => s.kind === 'offer').sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0];
+  const nearAltar = () => {
+    if (!player || !heldInfo) return false;
+    const off = hall.offering;
+    return Math.hypot(player.x - off.x, player.z - off.z) < 2.8 && player.z > off.z;
+  };
+  const slotWorld = new THREE.Vector3();
+  // Ô đặt lễ vật: vòng sáng nằm cố định trên mặt bàn lễ, chỉ hiện khi đang cầm lễ vật đứng sát bàn
+  const markers = new THREE.Group();
+  markers.userData.dynamic = true;
+  markers.visible = false;
+  hall.interior.add(markers);
+  {
+    const ringGeo = kit.track(new THREE.RingGeometry(0.1, 0.145, 32));
+    const dotGeo = kit.track(new THREE.CircleGeometry(0.1, 24));
+    const ringMat = kit.std(0xffd27a, { emissive: 0xffb840, emissiveIntensity: 1, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+    const dotMat = kit.std(0xffe7b0, { emissive: 0xffc860, emissiveIntensity: 0.5, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+    for (const sl of ALTAR_SLOTS) {
+      const p = local(sl.x, 0.02, sl.z);
+      for (const [geo, mat] of [[ringGeo, ringMat], [dotGeo, dotMat]] as const) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(p);
+        m.rotation.x = -Math.PI / 2;
+        m.userData.slot = sl.id;
+        m.renderOrder = 2;
+        markers.add(m);
+      }
+    }
+  }
+  function place(item: { id: string; kind: OfferingKind; color: number }, slotId?: string): void {
+    const sl = ALTAR_SLOTS.find((x) => x.id === slotId) ?? ALTAR_SLOTS.find((x) => !slotObjs.has(x.id)) ?? ALTAR_SLOTS[0];
+    slotObjs.get(sl.id)?.removeFromParent();
+    const g = buildOffering(kit, item.id, item.kind, item.color);
+    g.position.copy(local(sl.x, 0, sl.z));
+    slotObjs.set(sl.id, g);
+    offerRoot.add(g);
+  }
+  const handFwd = new THREE.Vector3();
+  updaters.push((t) => {
+    flickerFlames(offerRoot, t);
+    markers.visible = nearAltar();
+    if (markers.visible) {
+      const s = 1 + Math.sin(t * 3) * 0.07;
+      for (const m of markers.children) m.scale.set(s, s, s);
+    }
+    if (!held || !player) return;
+    handFwd.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+    // vị trí khớp với tay: ôm hoa áp ngực; bưng mâm trên hai bàn tay; đang nâng (offer) thì đưa ngang trán
+    const k = player.carry === 'flowers' ? { y: 1.2, f: 0.2 } : { y: 1.13, f: 0.36 };
+    const lift = player.pose === 'offer' ? 0.3 : 0;
+    held.position.set(player.x, player.y + k.y + lift, player.z).addScaledVector(handFwd, k.f + (lift ? 0.08 : 0));
+    held.rotation.y = player.yaw;
+    flickerFlames(held, t);
+  });
+
+  /** Đi tới đúng bồ đoàn đã chọn rồi ngồi. */
+  function sitOn(sp: Spot): void {
+    if (!player || !sp.snap) return;
+    release();
+    sp.taken = 'me';
+    const snap = sp.snap;
+    const ok = goTo(player, grid, sp, {
+      yaw: sp.yaw,
+      snap,
+      onArrive: (a) => {
+        if (Math.hypot(a.x - snap.x, a.z - snap.z) > 0.1) return release();
+        a.goalYaw = sp.yaw;
+        setPose(a, 'sit');
+      },
+    });
+    if (!ok) release();
+    if (!following) void api.follow();
+  }
+
+  // ───── Công quả quét sân ─────
+  let phase: ChorePhase = 'idle';
+  let carried = 0;
+  let clock = 0;
+  /** Đi tới (x, z); resolve true khi tới nơi (hoặc false nếu không có đường / bị kẹt quá lâu). */
+  /** Đi tới (x, z). `cam` = camera chạy theo người (tắt khi người gọi tự đặt góc nhìn, ví dụ chọn góc Quan Âm). */
+  const walkTo = (x: number, z: number, yaw?: number, cam = true) =>
+    new Promise<boolean>((resolve) => {
+      if (!player) return resolve(false);
+      const p = player;
+      release();
+      p.snap = undefined;
+      const dest = grid.walkable(x, z) ? { x, z } : grid.nearestFree(x, z, 3);
+      if (!dest) return resolve(false);
+      // xa (từ chánh điện ra góc sân, từ giữa điện tới chuông) ⇒ "đi nhanh" tới cách đích ~2 m rồi bước nốt,
+      // để mọi việc phản hồi trong vài giây kể cả trên máy yếu
+      const far = Math.hypot(p.x - dest.x, p.z - dest.z);
+      if (far > 6) {
+        const k = 2 / far;
+        const near = grid.nearestFree(dest.x + (p.x - dest.x) * k, dest.z + (p.z - dest.z) * k, 2);
+        if (near && Math.hypot(near.x - dest.x, near.z - dest.z) < 4) {
+          p.x = near.x;
+          p.z = near.z;
+          p.y = grid.heightAt(near.x, near.z);
+        }
+      }
+      if (Math.hypot(p.x - dest.x, p.z - dest.z) < 0.4) {
+        if (yaw !== undefined) p.goalYaw = yaw;
+        return resolve(true);
+      }
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        resolve(ok);
+      };
+      const ok = goTo(p, grid, dest, { yaw, onArrive: (a) => finish(Math.hypot(a.x - dest.x, a.z - dest.z) < 1) });
+      if (!ok) return finish(false);
+      setTimeout(() => finish(Math.hypot(p.x - dest.x, p.z - dest.z) < 1), 25000);
+      if (cam && !following) void api.follow();
+    });
+  const atBin = () => walkTo(garden.bin.x - 0.9, garden.bin.z + 0.2, Math.PI / 2);
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  // Chổi / ky theo tay nhân vật:
+  // - cầm chổi đi: dựng gần thẳng bên tay phải
+  // - quét: đầu chổi sát đất trước mặt, đưa qua đưa lại
+  // - hốt: ky đặt sát đất trước mặt, chổi lùa rác vào ky
+  // - đang mang rác: ky xách bên tay trái, có đống lá trong ky
+  let act: 'none' | 'sweep' | 'scoop' = 'none';
+  const fwd = new THREE.Vector3();
+  const left = new THREE.Vector3();
+  const hand = new THREE.Vector3();
+  const tip = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  const UPV = new THREE.Vector3(0, 1, 0);
+  updaters.push((_t, dt) => {
+    clock += dt;
+    const show = !!player && phase !== 'idle';
+    tools.broom.visible = show;
+    tools.pan.visible = show && (carried > 0 || act === 'scoop');
+    if (!show || !player) return;
+    const p = player;
+    fwd.set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
+    left.set(fwd.z, 0, -fwd.x);
+    const gy = p.y;
+    if (act === 'sweep') {
+      const w = Math.sin(clock * 6);
+      tip.set(p.x, gy + 0.06, p.z).addScaledVector(fwd, 0.8).addScaledVector(left, w * 0.45);
+      hand.set(p.x, gy + 0.95, p.z).addScaledVector(fwd, 0.28).addScaledVector(left, -0.1);
+    } else if (act === 'scoop') {
+      tip.set(p.x, gy + 0.06, p.z).addScaledVector(fwd, 1.0 + Math.sin(clock * 4) * 0.15).addScaledVector(left, -0.15);
+      hand.set(p.x, gy + 0.8, p.z).addScaledVector(fwd, 0.45).addScaledVector(left, -0.2);
+    } else {
+      tip.set(p.x, gy + 0.18, p.z).addScaledVector(left, -0.34).addScaledVector(fwd, 0.18);
+      hand.set(p.x, gy + 1.0, p.z).addScaledVector(left, -0.3).addScaledVector(fwd, 0.22);
+    }
+    axis.subVectors(hand, tip).normalize();
+    tools.broom.position.copy(tip);
+    tools.broom.quaternion.setFromUnitVectors(UPV, axis);
+    if (act === 'scoop') {
+      tools.pan.position.set(p.x, gy + 0.01, p.z).addScaledVector(fwd, 0.62);
+      tools.pan.rotation.set(0, p.yaw, 0);
+    } else {
+      tools.pan.position.set(p.x, gy + 0.42, p.z).addScaledVector(left, 0.32).addScaledVector(fwd, 0.08);
+      tools.pan.rotation.set(0, p.yaw + Math.PI / 2, 0);
+    }
+    tools.heap.visible = carried > 0;
+    tools.heap.scale.set(Math.min(1.4, 0.5 + carried / 40), Math.min(0.9, 0.25 + carried / 80), Math.min(1.3, 0.45 + carried / 40));
+  });
+
+  const chores: Chores = {
+    get phase() {
+      return phase;
+    },
+    status: () => ({ loose: leaves.loose(), pile: leaves.pile()?.n ?? 0, carried }),
+    take: async () => {
+      if (phase !== 'idle') return true;
+      if (!(await atBin())) return false;
+      setPose(player!, 'bow');
+      await wait(700);
+      setPose(player!, 'idle');
+      phase = 'broom';
+      player!.carry = 'broom';
+      return true;
+    },
+    sweep: async () => {
+      if (phase === 'idle' || !player) return 0;
+      const pile = leaves.pile();
+      const near = leaves.nearest(pile?.x ?? player.x, pile?.z ?? player.z);
+      if (!near) return 0;
+      if (!(await walkTo(near.x, near.z + 0.7, Math.PI))) return 0;
+      act = 'sweep';
+      setPose(player, 'sweep');
+      const n = leaves.sweep(player.x, player.z - 0.5, 2.6);
+      await wait(2400);
+      act = 'none';
+      if (player.pose === 'sweep') setPose(player, 'idle');
+      return n;
+    },
+    scoop: async () => {
+      const pile = leaves.pile();
+      if (phase === 'idle' || !pile || !player) return 0;
+      if (!(await walkTo(pile.x, pile.z + 0.75, Math.PI))) return 0;
+      act = 'scoop';
+      setPose(player, 'scoop');
+      await wait(1800);
+      const n = leaves.scoop();
+      carried += n;
+      act = 'none';
+      if (player.pose === 'scoop') setPose(player, 'idle');
+      return n;
+    },
+    dump: async () => {
+      if (!carried || !player) return 0;
+      if (!(await atBin())) return 0;
+      setPose(player, 'bow');
+      await wait(700);
+      setPose(player, 'idle');
+      const n = carried;
+      carried = 0;
+      return n;
+    },
+    giveBack: async () => {
+      if (phase === 'idle') return true;
+      if (!(await atBin())) return false;
+      phase = 'idle';
+      carried = 0;
+      if (player) player.carry = undefined;
+      return true;
+    },
+  };
+
   const api: TempleScene = {
+    chores,
     views,
+    available,
     stats,
     get following() {
       return following;
     },
     go: async (name) => {
       following = false;
+      hallCam = name === 'hall';
       relax();
+      fitFov(name);
       await engine.flyTo(views[name]);
       limits(name);
     },
     follow: async () => {
       if (!player) return;
+      if (hallCam && inHall(player.x, player.z)) return; // đã ở góc bao quát chánh điện
       relax();
-      const back = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).multiplyScalar(-5.5);
+      if (inHall(player.x, player.z) || (player.dest && inHall(player.dest.x, player.dest.z))) {
+        // trong điện: góc bao quát cố định từ cửa nhìn vào, chỉ lia nhẹ theo người
+        following = false;
+        hallCam = true;
+        fitFov('hall');
+        await engine.flyTo(views.hall, 1);
+        limits('hall');
+        return;
+      }
+      hallCam = false;
       const tgt = new THREE.Vector3(player.x, player.y + 1.45, player.z);
-      await engine.flyTo({ pos: tgt.clone().add(back).setY(tgt.y + 2.2), target: tgt }, 1.2);
+      let pos: THREE.Vector3;
+      {
+        const back = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).multiplyScalar(-5.5);
+        pos = tgt.clone().add(back).setY(tgt.y + 2.2);
+      }
+      fitFov('follow');
+      await engine.flyTo({ pos, target: tgt }, 1.2);
       following = true;
       limits('follow');
     },
     perform: (act, o = {}) =>
-      new Promise((resolve) => {
-        if (!player) return resolve(false);
+      new Promise((done) => {
+        if (!player) return done(false);
         const p = player;
+        // Không bao giờ treo: quá 15 s chưa tới chỗ (kẹt đông người, bị lệnh đi khác thay thế) ⇒ báo không được
+        let settled = false;
+        const resolve = (v: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearInterval(watch);
+          done(v);
+        };
+        // kẹt = 6 s không nhích được 0.3 m (máy chậm đi lâu vẫn được, miễn là còn đi); trần 60 s
+        const t0 = Date.now();
+        let lastMove = t0;
+        let lx = p.x;
+        let lz = p.z;
+        const watch = setInterval(() => {
+          const now = Date.now();
+          if (Math.hypot(p.x - lx, p.z - lz) > 0.3) {
+            lx = p.x;
+            lz = p.z;
+            lastMove = now;
+          }
+          if (now - lastMove > 6000 || now - t0 > 60000 || (p.onArrive !== mine && !settled && p.pose === 'walk')) {
+            release();
+            resolve(false);
+          }
+        }, 400);
+        let mine: ((a: Agent) => void) | undefined;
         release();
         let spot: Spot | null = null;
         for (const k of kindFor[act]) if ((spot = crowd.claim(k, 'me', p))) break;
@@ -309,10 +757,7 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
           p.y = grid.heightAt(p.x, p.z);
         }
         const s = spot;
-        const ok = goTo(p, grid, s, {
-          yaw: s.yaw,
-          snap: s.snap,
-          onArrive: (a) => {
+        mine = (a: Agent) => {
             if (Math.hypot(a.x - (s.snap?.x ?? s.x), a.z - (s.snap?.z ?? s.z)) > 0.7) {
               release();
               return resolve(false);
@@ -321,8 +766,8 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
             setPose(a, act === 'donate' ? 'bow' : act);
             if (o.hold) setTimeout(() => a.pose === (act === 'donate' ? 'bow' : act) && api.standUp(), o.hold * 1000);
             resolve(true);
-          },
-        });
+        };
+        const ok = goTo(p, grid, s, { yaw: s.yaw, snap: s.snap, onArrive: mine });
         if (!ok) {
           release();
           resolve(false);
@@ -331,7 +776,7 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
       }),
     standUp: () => {
       if (!player) return;
-      release();
+      // giữ chỗ (bồ đoàn / chỗ lễ) tới khi đi chỗ khác ⇒ người khác không chen vào chỗ mình vừa đứng dậy
       if (player.pose !== 'walk') setPose(player, 'idle');
       if (player.snap) {
         // bước xuống khỏi bồ đoàn ra lối đi
@@ -387,38 +832,152 @@ export function createTempleScene(engine: Engine, t: TempleSceneInput, startAt: 
     },
     lightIncense: () => hall.burner?.addStick(),
     ringBell: () => (garden.bell ?? hall.bell)?.ring(),
-    offerFlower: (color = 0xf2a6b8) => {
-      if (flowers >= 6) return;
-      const side = flowers % 2 ? 1 : -1;
-      const p = local(side * (0.55 + Math.floor(flowers / 2) * 0.28), 0, -0.3);
-      const g = new THREE.Group();
-      g.position.copy(p);
-      mesh(g, cyl(0.07, 0.1, 0.35, 10), kit.std(0x2f6fa8, { rough: 0.3 }), 0, 0.17, 0, { shadow: false });
-      for (let k = 0; k < 6; k++) mesh(g, sph(0.075, 8, 6), kit.std(k % 3 === 2 ? 0x4f8a3a : color, { rough: 0.7 }), Math.cos(k * 1.1) * 0.09, 0.42 + (k % 2) * 0.07, Math.sin(k * 1.1) * 0.09, { shadow: false });
-      dyn(g);
-      flowers++;
+    offerFlower: (color = 0xf2a6b8) => place({ id: 'hoa-sen', kind: 'flower', color }),
+    offerFruit: (color = 0xff8c1a) => place({ id: 'mam-ngu-qua', kind: 'fruit', color }),
+    lightLamp: () => place({ id: 'den-sen', kind: 'lamp', color: 0xffb347 }),
+    tapScreen: (nx, ny) => {
+      if (!player) return null;
+      // đang cầm lễ vật sát bàn: chạm vòng sáng trên bàn ⇒ đặt vào ô đó
+      if (markers.visible) {
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(nx, ny), engine.camera);
+        const h = ray.intersectObjects(markers.children, false)[0];
+        if (h) return `slot:${h.object.userData.slot as string}`;
+      }
+      // chạm cửa chánh điện ⇒ bước vào điện
+      if (hall.doors.length) {
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(nx, ny), engine.camera);
+        const leaves = hall.doors.flatMap((d) => d.hinges);
+        const h = ray.intersectObjects(leaves, true)[0];
+        if (h) return 'door';
+      }
+      const hit = pick(nx, ny);
+      if (!hit) return null;
+      // trúng bồ đoàn? (tâm bồ đoàn trong ~0.45 m quanh điểm chạm)
+      let best: Spot | null = null;
+      let bd = 0.45;
+      for (const sp of spots) {
+        if (sp.kind !== 'cushion' || !sp.snap) continue;
+        const d = Math.hypot(sp.snap.x - hit.x, sp.snap.z - hit.z);
+        if (d < bd) {
+          bd = d;
+          best = sp;
+        }
+      }
+      if (best) {
+        if (best.taken && best.taken !== 'me') return 'taken';
+        sitOn(best);
+        return 'sit';
+      }
+      release();
+      const ok = goTo(player, grid, hit);
+      if (ok && !following) void api.follow();
+      return ok ? 'walk' : null;
     },
-    offerFruit: (color = 0xff8c1a) => {
-      if (fruits >= 3) return;
-      const p = local(0.32 * (fruits - 1), 0, 0.35);
-      const g = new THREE.Group();
-      g.position.copy(p);
-      mesh(g, cyl(0.2, 0.12, 0.06, 14), kit.gold(P.gold, 0.4), 0, 0.03, 0, { shadow: false });
-      const colors = [color, 0xd8341f, 0x8cbf3f, 0xffd23f, 0xf2e6b0];
-      for (let k = 0; k < 5; k++) mesh(g, sph(0.065, 8, 6), kit.std(colors[k], { rough: 0.5 }), Math.cos(k * 1.26) * 0.09, 0.1 + (k === 4 ? 0.08 : 0), Math.sin(k * 1.26) * 0.09, { shadow: false });
-      dyn(g);
-      fruits++;
+    zone: () => (player && inHall(player.x, player.z) ? 'hall' : 'yard'),
+    enterHall: async () => {
+      if (!player) return false;
+      if (inHall(player.x, player.z)) return true;
+      const ok = await walkTo(0, hall.front - 3.5, Math.PI, false);
+      return ok && inHall(player.x, player.z);
     },
-    lightLamp: () => {
-      if (lamps >= 12) return;
-      const row = Math.floor(lamps / 6);
-      const p = local(-0.75 + (lamps % 6) * 0.3, 0, 0.5 - row * 0.2);
-      const g = new THREE.Group();
-      g.position.copy(p);
-      mesh(g, cyl(0.06, 0.04, 0.08, 8), kit.gold(P.gold, 0.4), 0, 0.04, 0, { shadow: false });
-      mesh(g, sph(0.025, 6, 4), kit.glow(0xffb347, 4), 0, 0.11, 0, { s: [1, 1.7, 1], shadow: false });
-      dyn(g);
-      lamps++;
+    leaveHall: async () => {
+      if (!player) return false;
+      if (!inHall(player.x, player.z)) return true;
+      return walkTo(0, hall.front + 3, Math.PI, false);
+    },
+    bells: { yard: !!garden.bell, hall: !!hall.bell },
+    ringBellAt: async (where) => {
+      const b = where === 'hall' ? hall.bell ?? garden.bell : garden.bell ?? hall.bell;
+      if (!b || !player) return false;
+      const p = b.group.getWorldPosition(new THREE.Vector3());
+      // đứng chếch phía trước quả chuông, về phía giữa sân / giữa điện
+      const toward = new THREE.Vector3(-p.x, 0, (where === 'hall' ? hallZ : garden.courtMidZ) - p.z).normalize();
+      const spot = grid.nearestFree(p.x + toward.x * 1.3, p.z + toward.z * 1.3, 2.5);
+      if (!spot) return false;
+      if (!(await walkTo(spot.x, spot.z, Math.atan2(p.x - spot.x, p.z - spot.z)))) return false;
+      setPose(player, 'offer');
+      await wait(500);
+      b.ring();
+      await wait(1200);
+      if (player.pose === 'offer') setPose(player, 'idle');
+      return true;
+    },
+    altarSlots: () => ALTAR_SLOTS.map((x) => ({ id: x.id, label: x.label, taken: slotObjs.has(x.id) })),
+    heldItem: () => heldInfo,
+    hasFurnace: !!garden.furnace,
+    burnVotive: async () => {
+      const f = garden.furnace;
+      if (!f || !player) return false;
+      if (!(await walkTo(f.stand.x, f.stand.z, f.yaw))) return false;
+      const pl = player;
+      pl.goalYaw = f.yaw;
+      setPose(pl, 'offer');
+      await wait(1500);
+      f.burn(5);
+      await wait(1200);
+      if (pl.pose === 'offer') setPose(pl, 'idle');
+      return true;
+    },
+    holdItem: async (item) => {
+      if (!player) return false;
+      takeInHand(item);
+      if (!item) return true;
+      if (!(await api.enterHall())) return false;
+      const st = altarStand();
+      if (!st) return false;
+      const ok = await walkTo(st.x, st.z + 0.35, st.yaw);
+      if (heldInfo && nearAltar()) {
+        // nhìn cận bàn lễ từ phía trước, hơi cao ⇒ các ô đặt lễ vật trải rộng trên màn hình, dễ chạm
+        const off = hall.offering;
+        following = false;
+        hallCam = false;
+        relax();
+        fitFov('inside');
+        await engine.flyTo({ pos: new THREE.Vector3(off.x, off.y + 1.45, off.z + 2.1), target: new THREE.Vector3(off.x, off.y - 0.15, off.z - 0.15) }, 0.8);
+      } else if (!following) void api.follow();
+      return ok;
+    },
+    altarTargets: () => {
+      if (!nearAltar()) return null;
+      const cam = engine.camera;
+      return ALTAR_SLOTS.map((sl) => {
+        slotWorld.copy(local(sl.x, 0.04, sl.z));
+        hall.interior.localToWorld(slotWorld).project(cam);
+        return { id: sl.id, label: sl.label, taken: slotObjs.has(sl.id), nx: slotWorld.x, ny: slotWorld.y };
+      }).filter((t) => Math.abs(t.nx) < 1 && Math.abs(t.ny) < 1);
+    },
+    placeHeld: async (slotId) => {
+      const item = heldInfo;
+      if (!player || !item) return null;
+      // dâng ngay tại chỗ đang đứng trước bàn lễ: quay mặt vào bàn, nâng ngang trán rồi đặt (không phải giành chỗ)
+      const pl = player;
+      pl.path = [];
+      pl.dest = undefined;
+      pl.onArrive = undefined;
+      pl.goalYaw = Math.atan2(hall.offering.x - pl.x, hall.offering.z - pl.z);
+      setPose(pl, 'offer');
+      await wait(1300);
+      setTimeout(() => pl.pose === 'offer' && setPose(pl, 'idle'), 1700);
+      takeInHand(null);
+      place(item, slotId);
+      if (!following) void api.follow();
+      return item;
+    },
+    offerItem: async (item, slotId) => {
+      if (!player) return false;
+      takeInHand(item);
+      const drop = () => takeInHand(null);
+      const ok = await api.perform('offer', { hold: 3 });
+      if (!ok) {
+        drop();
+        return false;
+      }
+      await wait(1300); // nâng lễ vật ngang trán rồi mới đặt
+      drop();
+      place(item, slotId);
+      return true;
     },
     dropCoin: () => coin(),
     // Hình học do Engine.dispose() giải phóng; ở đây giải phóng vật liệu/texture

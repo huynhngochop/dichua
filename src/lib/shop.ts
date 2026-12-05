@@ -1,6 +1,7 @@
 import { isDemo, supabase } from './supabase';
 import { CATALOG, DAILY_GIFT, WELCOME_GIFT, byId, type CatalogItem } from '../data/catalog';
 import { DEFAULT_AVATAR, sanitizeAvatar, type Avatar } from '../sim/avatar';
+import { questById, streakBonus, type QuestId } from '../data/quests';
 
 /**
  * Ví Liên Hoa, cửa hàng, túi đồ, nhân vật, phước sương.
@@ -22,8 +23,17 @@ const emit = (b: number) => listeners.forEach((l) => l(b));
 
 // ───── demo store ─────
 const KEY = 'dichua:demo-wallet';
-interface Demo { balance: number; lastDaily: string | null; inv: Inventory; avatar: Avatar | null; donated: Record<string, number> }
-const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+interface Demo {
+  balance: number;
+  lastDaily: string | null;
+  inv: Inventory;
+  avatar: Avatar | null;
+  donated: Record<string, number>;
+  /** Nhiệm vụ đã nhận thưởng: ngày → danh sách. */
+  quests?: { day: string; ids: QuestId[] };
+  streak?: { current: number; best: number; last: string | null };
+}
+export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 function load(): Demo | null {
   try {
     const raw = localStorage.getItem(KEY);
@@ -154,4 +164,76 @@ export async function saveAvatar(a: Avatar): Promise<void> {
 /** Đồ người dùng được phép mặc/đeo (miễn phí + đã mua). */
 export function owned(inv: Inventory, cat: CatalogItem['category']): CatalogItem[] {
   return CATALOG.filter((i) => i.category === cat && (i.free || (inv[i.id] ?? 0) > 0));
+}
+
+export interface QuestResult {
+  balance: number;
+  reward: number;
+  bonus: number;
+  streak: number;
+  best: number;
+}
+
+const prevDay = (d: string) => {
+  const t = new Date(d + 'T00:00:00Z');
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+};
+
+/**
+ * Nhận thưởng nhiệm vụ. Có Supabase ⇒ RPC claim_quest (server kiểm tra đã làm thật, 1 lần/ngày, tính chuỗi ngày).
+ * Demo ⇒ cùng luật, lưu cục bộ.
+ */
+export async function claimQuest(id: QuestId): Promise<QuestResult> {
+  if (isDemo) {
+    const q = questById.get(id) ?? demoErr('Nhiệm vụ không tồn tại');
+    const d = load() ?? { balance: 0, lastDaily: null, inv: {}, avatar: null, donated: {} };
+    const day = today();
+    if (d.quests?.day !== day) d.quests = { day, ids: [] };
+    if (d.quests.ids.includes(id)) demoErr('Bạn đã nhận thưởng nhiệm vụ này hôm nay');
+    d.quests.ids.push(id);
+    const st = d.streak ?? { current: 0, best: 0, last: null };
+    let bonus = 0;
+    if (st.last !== day) {
+      st.current = st.last === prevDay(day) ? st.current + 1 : 1;
+      st.best = Math.max(st.best, st.current);
+      st.last = day;
+      bonus = streakBonus(st.current);
+    }
+    d.streak = st;
+    d.balance += q.reward + bonus;
+    save(d);
+    emit(d.balance);
+    return { balance: d.balance, reward: q.reward, bonus, streak: st.current, best: st.best };
+  }
+  const { data, error } = await supabase!.rpc('claim_quest', { p_quest: id });
+  if (error) throw error;
+  const r = data as QuestResult;
+  emit(Number(r.balance));
+  return { balance: Number(r.balance), reward: Number(r.reward), bonus: Number(r.bonus), streak: Number(r.streak), best: Number(r.best) };
+}
+
+/** Nhiệm vụ đã nhận hôm nay + chuỗi ngày hiện tại. */
+export async function getQuestState(): Promise<{ claimed: QuestId[]; streak: number; best: number }> {
+  const day = today();
+  if (isDemo) {
+    const d = load();
+    const st = d?.streak;
+    const alive = st && (st.last === day || st.last === prevDay(day));
+    return { claimed: d?.quests?.day === day ? d.quests.ids : [], streak: alive ? st.current : 0, best: st?.best ?? 0 };
+  }
+  const [c, s] = await Promise.all([
+    supabase!.from('quest_claims').select('quest').eq('day', day),
+    supabase!.from('streaks').select('current,best,last_day').maybeSingle(),
+  ]);
+  const row = s.data as { current: number; best: number; last_day: string | null } | null;
+  const alive = row && (row.last_day === day || row.last_day === prevDay(day));
+  return { claimed: ((c.data ?? []) as { quest: QuestId }[]).map((r) => r.quest), streak: alive ? row.current : 0, best: row?.best ?? 0 };
+}
+
+/** Số dư hiện tại (không nhận quà). */
+export async function getBalance(): Promise<number> {
+  if (isDemo) return load()?.balance ?? 0;
+  const { data } = await supabase!.from('wallets').select('balance').maybeSingle();
+  return Number((data as { balance: number } | null)?.balance ?? 0);
 }
