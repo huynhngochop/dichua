@@ -10,6 +10,9 @@ FAIL=0
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 alive() { adb shell pidof "$PKG" > /dev/null; }
+# Cuộn lên theo kích thước màn hình thật của máy ảo (vd. 320x640)
+read -r SW SH < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr 'x' ' ')
+swipe_up() { adb shell input swipe $((SW / 2)) $((SH * 3 / 4)) $((SW / 2)) $((SH / 4)) 300; sleep 1; }
 
 # Tìm phần tử theo chữ trên màn hình (text) hoặc nhãn trợ năng (content-desc), chạm vào tâm.
 # $1: biểu thức chính quy khớp "text|content-desc". Trả về 1 nếu không thấy.
@@ -44,11 +47,11 @@ if alive; then
   shot 2-chon-gioi-tinh
   step "Bước 2 sang 3" "tap_ui '^Tiếp tục'"
   shot 3-chon-tong
-  adb shell input swipe 540 1500 540 300 300; sleep 1
+  swipe_up; swipe_up
   step "Vào app" "tap_ui '^Vào chùa[|]'"
   sleep 5
   shot 4-trang-chu
-  adb shell input swipe 540 1500 540 500 300; sleep 1
+  swipe_up
   step "Chọn chùa" "tap_ui '[|]Vào (Chùa|Tịnh|Thiền|Tu viện|Wat|Viện)'"
   echo "Chờ cảnh 3D dựng xong (máy ảo vẽ bằng CPU nên chậm)…"
   sleep 45
