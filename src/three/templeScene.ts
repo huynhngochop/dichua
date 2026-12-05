@@ -574,7 +574,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       let pos: THREE.Vector3;
       if (inHall(player.x, player.z)) {
         // trong điện: luôn nhìn từ phía cửa vào, hướng về bàn thờ
-        pos = new THREE.Vector3(player.x * 0.6, tgt.y + 1.6, player.z + 4.2);
+        pos = new THREE.Vector3(player.x * 0.2, tgt.y + 1.8, player.z + 3.6); // từ lối đi giữa, tránh hàng cột
         keepInHall(pos);
       } else {
         const back = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).multiplyScalar(-5.5);
