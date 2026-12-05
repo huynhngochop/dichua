@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Thử app trên máy ảo như người dùng thật: mở app → màn giới thiệu (nhập tên, chọn, vào chùa)
-# → chọn 1 ngôi chùa → chờ cảnh 3D → góc Chánh điện → thỉnh chuông. Ghi ảnh màn hình mỗi bước + logcat.
+# → chọn 1 ngôi chùa → chờ cảnh 3D → góc Chánh điện → thắp hương. Ghi ảnh màn hình mỗi bước + logcat.
 # Thoát mã 1 nếu app chết, có FATAL EXCEPTION, có lỗi JS, hoặc không đi hết luồng.
 set -u
 PKG=com.huynhngochop.dichua
@@ -59,9 +59,9 @@ if alive; then
   step "Góc nhìn chánh điện" "tap_ui '^Chánh điện[|]'"
   sleep 15
   shot 6-chanh-dien
-  step "Thỉnh chuông" "tap_ui '^Thỉnh chuông[|]'"
+  step "Thắp hương" "tap_ui '^Thắp hương[|]'"
   sleep 4
-  shot 7-thinh-chuong
+  shot 7-thap-huong
 fi
 
 adb logcat -d > "$OUT/logcat.txt"
@@ -78,5 +78,5 @@ if grep -qE " E ReactNativeJS" "$OUT/logcat.txt"; then
   echo "Có lỗi JavaScript (xem các dòng E ReactNativeJS ở trên)"
   FAIL=1
 fi
-[ "$FAIL" = 0 ] && echo "App chạy ổn: mở app, qua giới thiệu, vào chùa 3D, chánh điện, thỉnh chuông."
+[ "$FAIL" = 0 ] && echo "App chạy ổn: mở app, qua giới thiệu, vào chùa 3D, chánh điện, thắp hương."
 exit "$FAIL"
