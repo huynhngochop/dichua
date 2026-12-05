@@ -14,13 +14,18 @@ alive() { adb shell pidof "$PKG" > /dev/null; }
 read -r SW SH < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr 'x' ' ')
 swipe_up() { adb shell input swipe $((SW / 2)) $((SH * 3 / 4)) $((SW / 2)) $((SH / 4)) 300; sleep 1; }
 
-# Tìm phần tử theo chữ trên màn hình (text) hoặc nhãn trợ năng (content-desc), chạm vào tâm.
+# Tìm phần tử (đang bấm được) theo chữ trên màn hình hoặc nhãn trợ năng, chạm vào tâm.
+# Chờ tối đa $2 giây (mặc định 20) cho phần tử xuất hiện — máy ảo không có GPU chạy cảnh 3D chậm.
 tap_ui() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
-  local xy
-  xy=$(python3 scripts/ui-find.py "$1" "$OUT/ui.xml") || { echo "Không thấy trên màn hình: $1"; return 1; }
-  echo "Chạm \"$1\" tại $xy"
+  local xy waited=0 limit="${2:-20}"
+  while :; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
+    if xy=$(python3 scripts/ui-find.py "$1" "$OUT/ui.xml"); then break; fi
+    if [ "$waited" -ge "$limit" ]; then echo "Không thấy trên màn hình: $1"; return 1; fi
+    sleep 2; waited=$((waited + 2))
+  done
+  echo "Chạm \"$1\" tại $xy (sau ${waited}s)"
   adb shell input tap $xy
 }
 
@@ -70,11 +75,11 @@ if alive; then
   shot 06-ban-tho
   step "Góc Chánh điện lại" "tap_ui '[|]Chánh điện$'" 8
 
-  step "Thỉnh chuông" "tap_ui '[|]Thỉnh chuông$'" 18
+  step "Thỉnh chuông" "tap_ui '[|]Thỉnh chuông$'" 6
   shot 07-thinh-chuong
   audio_check "sau khi thỉnh chuông"
 
-  step "Mở Lễ vật" "tap_ui '[|]Lễ vật$'" 3
+  step "Mở Lễ vật" "tap_ui '[|]Lễ vật$' 40" 3
   step "Chọn bó hoa sen" "tap_ui 'Bó hoa sen'" 3
   shot 08-chon-cho-dat
   step "Đặt bên trái ngoài" "tap_ui '^Bên trái ngoài'" 4
@@ -82,7 +87,7 @@ if alive; then
   sleep 18
   shot 10-hoa-tren-ban-tho
 
-  step "Ngồi thiền" "tap_ui '[|]Ngồi thiền$'" 18
+  step "Ngồi thiền" "tap_ui '[|]Ngồi thiền$' 40" 6
   shot 11-ngoi-thien
   step "Bắt đầu thiền" "tap_ui '^Bắt đầu thiền'" 8
   shot 12-dang-thien
@@ -92,15 +97,14 @@ if alive; then
   step "Ra cổng" "tap_ui '[|]Cổng$'" 10
   shot 13-ngoai-san
   step "Công quả" "tap_ui '[|]Công quả$'" 6
-  step "Nhận chổi" "tap_ui '^Nhận chổi'" 30
+  step "Nhận chổi" "tap_ui '^Nhận chổi'" 3
+  step "Quét lá" "tap_ui '^Quét lá' 60" 1
   shot 14-cam-choi
-  step "Quét lá" "tap_ui '^Quét lá'" 4
+  sleep 1
   shot 15-dang-quet
-  sleep 20
-  step "Hốt lá" "tap_ui '^Hốt lá'" 6
+  step "Hốt lá" "tap_ui '^Hốt lá' 60" 1
   shot 16-dang-hot
-  sleep 10
-  step "Bỏ thùng rác" "tap_ui '^Bỏ thùng rác'" 30
+  step "Bỏ thùng rác" "tap_ui '^Bỏ thùng rác' 60" 10
   shot 17-bo-rac
 fi
 

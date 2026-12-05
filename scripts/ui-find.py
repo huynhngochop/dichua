@@ -14,7 +14,7 @@ except Exception:
     sys.exit(1)
 for node in root.iter("node"):
     label = (node.get("text") or "") + "|" + (node.get("content-desc") or "")
-    if pattern.search(label):
+    if pattern.search(label) and node.get("enabled") != "false":
         nums = re.findall(r"\d+", node.get("bounds", ""))
         if len(nums) == 4:
             x1, y1, x2, y2 = map(int, nums)

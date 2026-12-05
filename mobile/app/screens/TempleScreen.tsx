@@ -357,6 +357,7 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
   const offerables = CATALOG.filter((i) => i.consumable && (inv[i.id] ?? 0) > 0);
   const slots = sceneRef.current?.altarSlots() ?? [];
   const colTop = insets.top + 62;
+  const panel = meditate || chore.open;
 
   return (
     <View style={s.root}>
@@ -388,6 +389,8 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
           </View>
         </View>
 
+        {/* Hai cột ẩn khi đang thiền / công quả để bảng dưới rộng và không che cảnh */}
+        {!panel && (<>
         {/* Cột trái: không gian */}
         <ScrollView style={[s.col, { left: 6, top: colTop }]} contentContainerStyle={s.colIn} showsVerticalScrollIndicator={false}>
           {SPACES.filter((v) => v.id === 'walk' || available.includes(v.id)).map((v) => (
@@ -407,9 +410,10 @@ export function TempleScreen({ temple, sect, onBack, onShop, insets }: { temple:
             </Pressable>
           ))}
         </ScrollView>
+        </>)}
 
         {/* Bảng nổi phía dưới: thiền tại chỗ, công quả, đứng dậy */}
-        <View style={s.bottomFloat} pointerEvents="box-none">
+        <View style={[s.bottomFloat, panel && { left: 8, right: 8 }]} pointerEvents="box-none">
           {!standing && !meditate && !chore.open && (
             <Pressable onPress={() => { sceneRef.current?.standUp(); setStanding(true); }} style={s.stand} accessibilityRole="button">
               <Text style={s.standT}>Đứng dậy</Text>

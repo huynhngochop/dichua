@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { EngineHost, Quality, View } from '../../../src/three/engine';
 import type { Updater } from '../../../src/three/ctx';
 import { OrbitRig } from './rig';
@@ -48,19 +47,9 @@ export class ExpoEngine implements EngineHost {
     this.camera = new THREE.PerspectiveCamera(55, w / h, 0.1, 1200);
     this.controls = new OrbitRig(this.camera);
 
-    // IBL cho vàng/đồng: cần render vào texture số thực. GPU không hỗ trợ thì bỏ (Kit tự đổi vật liệu kim loại),
-    // vì PMREM khi đó không báo lỗi mà cho bản đồ đen ⇒ tượng vàng thành đen.
-    const ext = this.renderer.extensions;
-    const floatRT = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
-    if (floatRT) try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      this.scene.environmentIntensity = 0.55;
-      pmrem.dispose();
-    } catch {
-      this.scene.environment = null;
-    }
-    console.warn(`[dichua] bản đồ phản chiếu: ${this.scene.environment ? 'có' : 'không (vật liệu vàng dùng chế độ thay thế)'}`);
+    // Không dựng bản đồ phản chiếu (PMREM) trên điện thoại: nhiều GPU cho ra bản đồ đen mà không báo lỗi
+    // ⇒ tượng vàng thành đen; bỏ đi còn mở chùa nhanh hơn, đỡ bộ nhớ. Kit tự dùng vật liệu vàng không cần phản chiếu.
+    this.scene.environment = null;
   }
 
   setUpdaters(list: Updater[]): void {

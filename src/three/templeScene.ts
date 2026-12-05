@@ -404,10 +404,13 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       p.snap = undefined;
       const dest = grid.walkable(x, z) ? { x, z } : grid.nearestFree(x, z, 3);
       if (!dest) return resolve(false);
-      // xa quá (từ chánh điện ra góc sân) ⇒ "đi nhanh" tới gần đích rồi mới bước nốt, như khi lễ
-      if (Math.hypot(p.x - dest.x, p.z - dest.z) > 16) {
-        const near = grid.nearestFree(dest.x + (p.x > dest.x ? 3 : -3), dest.z + 3, 3);
-        if (near) {
+      // xa (từ chánh điện ra góc sân, từ giữa điện tới chuông) ⇒ "đi nhanh" tới cách đích ~2 m rồi bước nốt,
+      // để mọi việc phản hồi trong vài giây kể cả trên máy yếu
+      const far = Math.hypot(p.x - dest.x, p.z - dest.z);
+      if (far > 6) {
+        const k = 2 / far;
+        const near = grid.nearestFree(dest.x + (p.x - dest.x) * k, dest.z + (p.z - dest.z) * k, 2);
+        if (near && Math.hypot(near.x - dest.x, near.z - dest.z) < 4) {
           p.x = near.x;
           p.z = near.z;
           p.y = grid.heightAt(near.x, near.z);
