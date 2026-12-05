@@ -727,9 +727,19 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
           clearInterval(watch);
           done(v);
         };
+        // kẹt = 6 s không nhích được 0.3 m (máy chậm đi lâu vẫn được, miễn là còn đi); trần 60 s
         const t0 = Date.now();
+        let lastMove = t0;
+        let lx = p.x;
+        let lz = p.z;
         const watch = setInterval(() => {
-          if (Date.now() - t0 > 15000 || (p.onArrive !== mine && !settled && p.pose === 'walk')) {
+          const now = Date.now();
+          if (Math.hypot(p.x - lx, p.z - lz) > 0.3) {
+            lx = p.x;
+            lz = p.z;
+            lastMove = now;
+          }
+          if (now - lastMove > 6000 || now - t0 > 60000 || (p.onArrive !== mine && !settled && p.pose === 'walk')) {
             release();
             resolve(false);
           }
