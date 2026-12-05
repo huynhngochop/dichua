@@ -786,7 +786,14 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       const st = altarStand();
       if (!st) return false;
       const ok = await walkTo(st.x, st.z + 0.35, st.yaw);
-      if (!following) void api.follow();
+      if (ok && heldInfo) {
+        // nhìn cận bàn lễ từ phía trước, hơi cao ⇒ các ô đặt lễ vật trải rộng trên màn hình, dễ chạm
+        const off = hall.offering;
+        following = false;
+        relax();
+        fitFov('inside');
+        await engine.flyTo({ pos: new THREE.Vector3(off.x, off.y + 1.45, off.z + 2.1), target: new THREE.Vector3(off.x, off.y - 0.15, off.z - 0.15) }, 0.8);
+      } else if (!following) void api.follow();
       return ok;
     },
     altarTargets: () => {
@@ -806,6 +813,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       await wait(1300); // nâng lễ vật ngang trán rồi mới đặt
       takeInHand(null);
       place(item, slotId);
+      if (!following) void api.follow();
       return item;
     },
     offerItem: async (item, slotId) => {

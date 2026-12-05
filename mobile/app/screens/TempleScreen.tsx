@@ -331,10 +331,13 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   };
   // Theo dõi chỗ các ô tròn trên màn hình khi đang cầm lễ vật
   useEffect(() => {
-    if (!holding) return;
+    if (!holding || busy) {
+      setTargets(null);
+      return;
+    }
     const id = setInterval(() => setTargets(sceneRef.current?.altarTargets() ?? null), 150);
     return () => clearInterval(id);
-  }, [holding]);
+  }, [holding, busy]);
 
   const give = async (amount: number) => {
     setBusy(true);
@@ -469,7 +472,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         )}
 
         {/* Ô tròn trên bàn thờ (chỉ hiện khi cầm lễ vật đứng sát bàn): chạm để đặt */}
-        {targets?.map((t) => (
+        {holding && !busy && targets?.map((t) => (
           <Pressable
             key={t.id}
             onPress={() => void placeAt(t.id)}
