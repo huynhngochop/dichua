@@ -3,3 +3,5 @@
 declare module '@shopify/react-native-skia/lib/module/skia' {
   export { AlphaType, ColorType, PaintStyle, Skia, TileMode, matchFont } from '@shopify/react-native-skia';
 }
+
+declare module '@shopify/react-native-skia/lib/module/skia/NativeSetup';

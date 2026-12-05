@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Platform } from 'react-native';
 // Chỉ nạp phần lõi Skia (vẽ CPU): gói gốc còn kéo theo phần animation đòi react-native-reanimated (app không dùng)
 // ⇒ thiếu reanimated là app chết ngay khi mở. Kiểu dữ liệu lấy từ gói gốc bằng import type (bị xoá lúc build).
+// Cài API native của Skia (global.SkiaApi) — gói gốc làm bước này trong file index, phải gọi riêng khi import phần lõi.
+import '@shopify/react-native-skia/lib/module/skia/NativeSetup';
 import { AlphaType, ColorType, PaintStyle, Skia, TileMode, matchFont } from '@shopify/react-native-skia/lib/module/skia';
 import type { SkCanvas, SkFont, SkPaint, SkPath, SkShader } from '@shopify/react-native-skia';
 import type { Surface2D, SurfaceFactory } from '../../../src/three/surface';
