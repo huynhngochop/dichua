@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { Platform } from 'react-native';
-import { AlphaType, ColorType, PaintStyle, Skia, TileMode, matchFont, type SkCanvas, type SkFont, type SkPaint, type SkPath, type SkShader } from '@shopify/react-native-skia';
+// Chỉ nạp phần lõi Skia (vẽ CPU): gói gốc còn kéo theo phần animation đòi react-native-reanimated (app không dùng)
+// ⇒ thiếu reanimated là app chết ngay khi mở. Kiểu dữ liệu lấy từ gói gốc bằng import type (bị xoá lúc build).
+import { AlphaType, ColorType, PaintStyle, Skia, TileMode, matchFont } from '@shopify/react-native-skia/lib/module/skia';
+import type { SkCanvas, SkFont, SkPaint, SkPath, SkShader } from '@shopify/react-native-skia';
 import type { Surface2D, SurfaceFactory } from '../../../src/three/surface';
 
 /**
@@ -123,6 +126,7 @@ function blankTexture(): THREE.Texture {
   return t;
 }
 
+let warned = false;
 export const skiaSurfaceFactory: SurfaceFactory = (w, h): Surface2D => {
   const surface = Skia.Surface.Make(w, h);
   if (!surface) return { ctx: new Proxy({}, { get: () => () => undefined }) as unknown as CanvasRenderingContext2D, toTexture: blankTexture };
@@ -144,7 +148,11 @@ export const skiaSurfaceFactory: SurfaceFactory = (w, h): Surface2D => {
         t.magFilter = THREE.LinearFilter;
         t.needsUpdate = true;
         return t;
-      } catch {
+      } catch (e) {
+        if (!warned) {
+          warned = true;
+          console.warn('[dichua] Skia không vẽ được texture, dùng texture trắng:', e instanceof Error ? e.message : e);
+        }
         return blankTexture();
       }
     },
