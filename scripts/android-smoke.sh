@@ -4,7 +4,7 @@
 set -u
 PKG=com.huynhngochop.dichua
 mkdir -p smoke
-APK=$(ls apk/*.apk | head -1)
+APK=$(ls apk/*x86_64*.apk | head -1)
 echo "Cài $APK"
 adb install -r -g "$APK" || { echo "Cài APK lỗi"; exit 1; }
 adb logcat -c

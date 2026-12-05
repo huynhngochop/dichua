@@ -61,21 +61,24 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: node ../scripts/android-signing.mjs
-      - name: Build APK (chỉ arm64, R8 thu gọn mã + bỏ tài nguyên thừa)
+      - name: Tách APK theo loại chip
+        run: node ../scripts/android-abi-splits.mjs
+      - name: Build APK (arm64 + 32-bit cho điện thoại, x86_64 cho máy ảo; R8 thu gọn mã + bỏ tài nguyên thừa)
         working-directory: mobile/android
         run: >-
           ./gradlew assembleRelease --no-daemon
           --init-script ../../scripts/android-kotlin-compat.gradle
-          -PreactNativeArchitectures=arm64-v8a
+          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
           -Pandroid.enableMinifyInReleaseBuilds=true
           -Pandroid.enableProguardInReleaseBuilds=true
           -Pandroid.enableShrinkResourcesInReleaseBuilds=true
       - name: Dung lượng APK
         run: |
-          APK=android/app/build/outputs/apk/release/app-release.apk
-          SIZE=$(du -k "$APK" | cut -f1)
-          echo "APK: ${SIZE} KB" | tee -a "$GITHUB_STEP_SUMMARY"
-          mv "$APK" "dichua-${GITHUB_SHA::7}.apk"
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            APK="android/app/build/outputs/apk/release/app-$ABI-release.apk"
+            echo "APK $ABI: $(du -k "$APK" | cut -f1) KB" | tee -a "$GITHUB_STEP_SUMMARY"
+            mv "$APK" "dichua-${GITHUB_SHA::7}-$ABI.apk"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: dichua-apk
@@ -129,6 +132,6 @@ jobs:
         run: |
           TAG="test-$(echo "$GITHUB_REF_NAME" | tr '/' '-')"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" dichua-*.apk --prerelease --target "$GITHUB_SHA" \
+          gh release create "$TAG" dichua-*-arm64-v8a.apk dichua-*-armeabi-v7a.apk --prerelease --target "$GITHUB_SHA" \
             --title "Bản thử $(TZ=Asia/Ho_Chi_Minh date +'%d/%m/%Y %H:%M') · $GITHUB_REF_NAME · ${GITHUB_SHA::7}" \
-            --notes "APK cài thử (Android, chip arm64), đã qua bài thử mở app trên máy ảo Android 14. Mở file trên điện thoại → cho phép cài từ nguồn này → Cài đặt. Bản này dùng quảng cáo thử của Google và chưa ký bằng khoá thật nên chưa đưa lên Google Play được."
+            --notes "APK cài thử, đã qua bài thử mở app trên máy ảo Android 14. Điện thoại đời mới tải bản arm64-v8a; máy phổ thông / Android Go (32-bit) tải bản armeabi-v7a — cài nhầm bản thì máy báo không tương thích. Mở file trên điện thoại → cho phép cài từ nguồn này → Cài đặt. Bản này dùng quảng cáo thử của Google và chưa ký bằng khoá thật nên chưa đưa lên Google Play được."
