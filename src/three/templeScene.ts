@@ -232,6 +232,13 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       c.enablePan = true;
     }
   };
+  const inHall = (x: number, z: number) => Math.abs(x) < hall.width / 2 - 0.5 && z < hall.front - 2 && z > hallZ - hall.depth / 2;
+  /** Giữ điểm trong lòng chánh điện, phía trước bàn thờ (không ra sau tượng, không xuyên vách). */
+  const keepInHall = (v: THREE.Vector3) => {
+    const hw = hall.width / 2 - 0.7;
+    v.x = Math.max(-hw, Math.min(hw, v.x));
+    v.z = Math.max(hall.offering.z + 1.2, Math.min(hall.front - 0.4, v.z));
+  };
   const relax = () => {
     c.enableRotate = true;
     c.minDistance = 0.1;
@@ -283,6 +290,8 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
         const d = head.clone().sub(c.target);
         engine.camera.position.add(d);
         c.target.copy(head);
+        // trong chánh điện: camera không lọt ra sau tượng / xuyên tường (màn đen)
+        if (inHall(player.x, player.z)) keepInHall(engine.camera.position);
       }
       const moved = Math.hypot(player.x - lastSent.x, player.z - lastSent.z) > 0.05 || player.pose !== lastSent.pose || Math.abs(player.yaw - lastSent.yaw) > 0.2;
       if (moved && api.onPlayerMove) {
@@ -561,10 +570,18 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     follow: async () => {
       if (!player) return;
       relax();
-      const back = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).multiplyScalar(-5.5);
       const tgt = new THREE.Vector3(player.x, player.y + 1.45, player.z);
+      let pos: THREE.Vector3;
+      if (inHall(player.x, player.z)) {
+        // trong điện: luôn nhìn từ phía cửa vào, hướng về bàn thờ
+        pos = new THREE.Vector3(player.x * 0.6, tgt.y + 1.6, player.z + 4.2);
+        keepInHall(pos);
+      } else {
+        const back = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).multiplyScalar(-5.5);
+        pos = tgt.clone().add(back).setY(tgt.y + 2.2);
+      }
       fitFov('follow');
-      await engine.flyTo({ pos: tgt.clone().add(back).setY(tgt.y + 2.2), target: tgt }, 1.2);
+      await engine.flyTo({ pos, target: tgt }, 1.2);
       following = true;
       limits('follow');
     },
