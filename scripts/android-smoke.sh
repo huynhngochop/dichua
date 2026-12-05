@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Thử app trên máy ảo như người dùng thật: mở app → màn giới thiệu (nhập tên, chọn, vào chùa)
-# → chọn 1 ngôi chùa → chờ cảnh 3D → góc Chánh điện → thắp hương. Ghi ảnh màn hình mỗi bước + logcat.
-# Thoát mã 1 nếu app chết, có FATAL EXCEPTION, có lỗi JS, hoặc không đi hết luồng.
+# Thử app trên máy ảo như người dùng thật, đi qua mọi chức năng chính, chụp màn hình từng bước + logcat:
+# giới thiệu → mua hoa ở cửa hàng → vào chùa → chánh điện → bàn thờ (mặt tượng) → thỉnh chuông (kiểm có tiếng)
+# → dâng hoa vào ô trên bàn thờ → ngồi thiền → ra sân → công quả: nhận chổi, quét, hốt, đổ rác.
+# Thoát mã 1 nếu app chết, có FATAL EXCEPTION, có lỗi JS, hoặc có bước không làm được.
 set -u
 PKG=com.huynhngochop.dichua
 OUT=smoke
@@ -10,12 +11,10 @@ FAIL=0
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 alive() { adb shell pidof "$PKG" > /dev/null; }
-# Cuộn lên theo kích thước màn hình thật của máy ảo (vd. 320x640)
 read -r SW SH < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr 'x' ' ')
 swipe_up() { adb shell input swipe $((SW / 2)) $((SH * 3 / 4)) $((SW / 2)) $((SH / 4)) 300; sleep 1; }
 
 # Tìm phần tử theo chữ trên màn hình (text) hoặc nhãn trợ năng (content-desc), chạm vào tâm.
-# $1: biểu thức chính quy khớp "text|content-desc". Trả về 1 nếu không thấy.
 tap_ui() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
@@ -25,11 +24,19 @@ tap_ui() {
   adb shell input tap $xy
 }
 
-step() { # $1 tên bước, $2 lệnh
+step() { # $1 tên bước, $2 lệnh, $3 giây chờ sau đó (mặc định 3)
   echo "── $1"
   if ! eval "$2"; then echo "BƯỚC LỖI: $1"; FAIL=1; fi
-  sleep 3
+  sleep "${3:-3}"
   if ! alive; then echo "App đã chết sau bước: $1"; FAIL=1; fi
+}
+
+# Có âm thanh đang phát từ app không (AudioPlaybackConfiguration ở trạng thái started)
+audio_check() {
+  local n
+  n=$(adb shell dumpsys audio | grep -A2 -i "AudioPlaybackConfiguration" | grep -ci "state:started")
+  echo "Âm thanh đang phát ($1): $n luồng"
+  echo "$1: $n" >> "$OUT/audio.txt"
 }
 
 APK=$(ls apk/*x86_64*.apk | head -1)
@@ -38,30 +45,63 @@ adb install -r -g "$APK" || { echo "Cài APK lỗi"; exit 1; }
 adb logcat -c
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
 sleep 20
-shot 1-mo-app
+shot 01-mo-app
 
 if alive; then
   step "Nhập tên" "tap_ui 'Diệu Hạnh|Tên hiển thị' && adb shell input text Test"
-  adb shell input keyevent 111 # đóng bàn phím
+  adb shell input keyevent 111
   step "Bước 1 sang 2" "tap_ui '^Tiếp tục'"
-  shot 2-chon-gioi-tinh
   step "Bước 2 sang 3" "tap_ui '^Tiếp tục'"
-  shot 3-chon-tong
   swipe_up; swipe_up
-  step "Vào app" "tap_ui '^Vào chùa[|]'"
-  sleep 5
-  shot 4-trang-chu
+  step "Vào app" "tap_ui '^Vào chùa[|]'" 6
+  shot 02-trang-chu
+
+  step "Mở Cửa hàng" "tap_ui '^Cửa hàng[|]'" 4
+  step "Mua bó hoa sen" "tap_ui '^Mua 1[|]'" 4
+  shot 03-cua-hang
+  step "Về tab Chùa" "tap_ui '^Chùa[|]'" 4
   swipe_up
-  step "Chọn chùa" "tap_ui '[|]Vào (Chùa|Tịnh|Thiền|Tu viện|Wat|Viện)'"
-  echo "Chờ cảnh 3D dựng xong (máy ảo vẽ bằng CPU nên chậm)…"
-  sleep 45
-  shot 5-trong-chua
-  step "Góc nhìn chánh điện" "tap_ui '^Chánh điện[|]'"
-  sleep 15
-  shot 6-chanh-dien
-  step "Thắp hương" "tap_ui '^Thắp hương[|]'"
-  sleep 4
-  shot 7-thap-huong
+  step "Chọn chùa" "tap_ui '[|]Vào (Chùa|Tịnh|Thiền|Tu viện|Wat|Viện)'" 50
+  shot 04-cong-chua
+
+  step "Góc Chánh điện" "tap_ui '[|]Chánh điện$'" 12
+  shot 05-chanh-dien
+  step "Góc Bàn thờ (mặt tượng)" "tap_ui '[|]Bàn thờ$'" 12
+  shot 06-ban-tho
+  step "Góc Chánh điện lại" "tap_ui '[|]Chánh điện$'" 8
+
+  step "Thỉnh chuông" "tap_ui '[|]Thỉnh chuông$'" 18
+  shot 07-thinh-chuong
+  audio_check "sau khi thỉnh chuông"
+
+  step "Mở Lễ vật" "tap_ui '[|]Lễ vật$'" 3
+  step "Chọn bó hoa sen" "tap_ui 'Bó hoa sen'" 3
+  shot 08-chon-cho-dat
+  step "Đặt bên trái ngoài" "tap_ui '^Bên trái ngoài'" 4
+  shot 09-cam-hoa-tren-tay
+  sleep 18
+  shot 10-hoa-tren-ban-tho
+
+  step "Ngồi thiền" "tap_ui '[|]Ngồi thiền$'" 18
+  shot 11-ngoi-thien
+  step "Bắt đầu thiền" "tap_ui '^Bắt đầu thiền'" 8
+  shot 12-dang-thien
+  audio_check "đang thiền"
+  step "Đóng bảng thiền" "tap_ui '[|]Đóng bảng thiền$'" 3
+
+  step "Ra cổng" "tap_ui '[|]Cổng$'" 10
+  shot 13-ngoai-san
+  step "Công quả" "tap_ui '[|]Công quả$'" 6
+  step "Nhận chổi" "tap_ui '^Nhận chổi'" 30
+  shot 14-cam-choi
+  step "Quét lá" "tap_ui '^Quét lá'" 4
+  shot 15-dang-quet
+  sleep 20
+  step "Hốt lá" "tap_ui '^Hốt lá'" 6
+  shot 16-dang-hot
+  sleep 10
+  step "Bỏ thùng rác" "tap_ui '^Bỏ thùng rác'" 30
+  shot 17-bo-rac
 fi
 
 adb logcat -d > "$OUT/logcat.txt"
@@ -78,5 +118,5 @@ if grep -qE " E ReactNativeJS" "$OUT/logcat.txt"; then
   echo "Có lỗi JavaScript (xem các dòng E ReactNativeJS ở trên)"
   FAIL=1
 fi
-[ "$FAIL" = 0 ] && echo "App chạy ổn: mở app, qua giới thiệu, vào chùa 3D, chánh điện, thắp hương."
+[ "$FAIL" = 0 ] && echo "App chạy ổn qua mọi bước."
 exit "$FAIL"

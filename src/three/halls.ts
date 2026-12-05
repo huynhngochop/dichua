@@ -351,10 +351,8 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
   for (let i = 0; i <= style.bays; i++) for (const cz of [-D / 6, D / 6]) avoid.push([-W / 2 + i * bay, cz]);
   const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.55, sideStatues: style.size >= 2, avoid });
   let bell: Bell | undefined;
-  if (!low) {
-    bell = addBell(f.interior, ctx, -W / 2 + 1.6, y0, D / 2 - 1.8, 0.75, Math.PI / 2);
-    addDrum(f.interior, ctx, W / 2 - 1.6, y0, D / 2 - 1.8, 0.8, Math.PI / 2);
-  }
+  bell = addBell(f.interior, ctx, -W / 2 + 1.6, y0, D / 2 - 1.8, 0.75, Math.PI / 2);
+  if (!low) addDrum(f.interior, ctx, W / 2 - 1.6, y0, D / 2 - 1.8, 0.8, Math.PI / 2);
   ctx.nav?.rect(-W / 2 + 1.6, D / 2 - 1.8, 0.2, 0.75);
   ctx.nav?.rect(W / 2 - 1.6, D / 2 - 1.8, 0.55, 0.7);
   return { ...f, bell, width: W + 3.5, depth: D + ver * 2 + 2, front: D / 2 + ver + 1 + 1.6 };
@@ -476,7 +474,10 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
   if (style.size >= 2) addSpire(g, ctx, 0, topY + 0.1, 0, 1.2);
 
   const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.6, sideStatues: style.size >= 2 });
-  return { ...f, width: W + 5, depth: D + 5, front: D / 2 + 2.5 + Math.round(y0 / 0.22) * 0.4 };
+  // Chuông đồng treo góc trước trái (thỉnh chuông trong chánh điện)
+  const bell = addBell(f.interior, ctx, -W / 2 + 1.4, y0, D / 2 - 2, 0.7, Math.PI / 2);
+  ctx.nav?.rect(-W / 2 + 1.4, D / 2 - 2, 0.2, 0.7);
+  return { ...f, bell, width: W + 5, depth: D + 5, front: D / 2 + 2.5 + Math.round(y0 / 0.22) * 0.4 };
 }
 
 // ───────────────────────── Chánh điện bát giác (Khất sĩ) ─────────────────────────
@@ -561,7 +562,7 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
     });
   const f = furnish(g, ctx, smoke, { y0, backZ: -apo, frontZ: apo, W: apo * 1.3, H, statueH: H * 0.55, sideStatues: style.size >= 2, altarSlots: diagSlots });
   let bell: Bell | undefined;
-  if (!low) bell = addBell(f.interior, ctx, -apo * 0.72, y0, apo * 0.2, 0.7, Math.PI / 2);
+  bell = addBell(f.interior, ctx, -apo * 0.72, y0, apo * 0.2, 0.7, Math.PI / 2);
   ctx.nav?.rect(-apo * 0.72, apo * 0.2, 0.2, 0.7);
   return { ...f, bell, width: (Rr + 2.6) * 2, depth: (Rr + 2.6) * 2, front: apo + 2.4 + 2 };
 }
@@ -669,5 +670,8 @@ function tibetanHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
 
   const inner = D / 2 - t;
   const f = furnish(g, ctx, smoke, { y0, backZ: -inner, frontZ: inner, W: W - 2 * t, H: H - 1.2, statueH: Math.min(H * 0.5, 4.2), sideStatues: style.size >= 2, avoid });
-  return { ...f, width: W + 6, depth: D + 6, front: D / 2 + 3 + 1.2 };
+  // Chuông đồng góc trước trái
+  const bell = addBell(f.interior, ctx, -W / 2 + t + 1.4, y0, D / 2 - t - 1.8, 0.7, Math.PI / 2);
+  ctx.nav?.rect(-W / 2 + t + 1.4, D / 2 - t - 1.8, 0.2, 0.7);
+  return { ...f, bell, width: W + 6, depth: D + 6, front: D / 2 + 3 + 1.2 };
 }

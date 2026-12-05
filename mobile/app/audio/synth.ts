@@ -107,26 +107,49 @@ export const DRONES: Record<string, { base: number; partials: [number, number][]
   'kim-cang': { base: 65.41, partials: [[1, 1], [2, 0.7], [3, 0.45], [4, 0.3], [5, 0.2]], throat: true, label: 'Tụng trầm Himalaya (Kim Cang)' },
 };
 
+/** Nơi phát nhạc nền: sân vườn (thoáng, có gió, chim) hay trong chánh điện (trầm, vang). */
+export type Space = 'yard' | 'hall';
+
+/** Nối đuôi vào đầu (crossfade) để vòng lặp không có tiếng tách, kể cả phần nhiễu (gió). */
+function seamless(buf: Float32Array, fadeSec: number): Float32Array {
+  const f = Math.round(RATE * fadeSec);
+  const n = buf.length - f;
+  const out = buf.slice(0, n);
+  for (let i = 0; i < f; i++) {
+    const k = i / f;
+    out[i] = buf[i] * k + buf[n + i] * (1 - k);
+  }
+  return out;
+}
+
 /**
- * Nền thiền phát lặp (loop) liền mạch: mọi tần số làm tròn để chẵn chu kỳ trong `seconds`,
- * biên độ "thở" chậm theo chu kỳ cũng chẵn ⇒ không có tiếng tách ở chỗ nối.
+ * Nền thiền phát lặp (loop) liền mạch theo tông và không gian.
+ * - Chánh điện: nền trầm, hoà âm dày, "đập" chậm như chuông xoay; Kim Cang có giọng tụng trầm.
+ * - Sân vườn: cao hơn một quãng tám, mỏng nhẹ, thêm gió thổi và vài tiếng chim.
+ * Tần số làm tròn để chẵn chu kỳ trong vòng lặp; phần nhiễu được crossfade đầu–cuối.
  */
-export function drone(sect: string, seconds = 16): Float32Array {
+export function drone(sect: string, seconds = 16, space: Space = 'hall'): Float32Array {
   const d = DRONES[sect] ?? DRONES['bac-tong'];
-  const n = Math.round(RATE * seconds);
+  const yard = space === 'yard';
+  const fade = yard ? 0.8 : 0;
+  const total = seconds + fade;
+  const n = Math.round(RATE * total);
   const out = new Float32Array(n);
   const snap = (f: number) => Math.max(1, Math.round(f * seconds)) / seconds;
-  for (const [r, a] of d.partials) {
+  const base = d.base * (yard ? 2 : 1);
+  const parts = yard ? d.partials.slice(0, 2) : d.partials;
+  for (const [r, a] of parts) {
     for (const det of [0, 1 / seconds]) {
-      const f = snap(d.base * r) + det; // 2 bản lệch 1 chu kỳ ⇒ "đập" chậm như chuông xoay
+      const f = snap(base * r) + det; // 2 bản lệch 1 chu kỳ ⇒ "đập" chậm như chuông xoay
       const lfo = (2 + r) / seconds;
+      const amp = (yard ? 0.28 : 0.5) * a;
       for (let i = 0; i < n; i++) {
         const t = i / RATE;
-        out[i] += (a / 2) * Math.sin(TAU * f * t) * (0.75 + 0.25 * Math.sin(TAU * lfo * t));
+        out[i] += amp * Math.sin(TAU * f * t) * (0.75 + 0.25 * Math.sin(TAU * lfo * t));
       }
     }
   }
-  if (d.throat) {
+  if (d.throat && !yard) {
     // formant "o" của giọng tụng trầm: nhấn hoạ âm 4–6
     const f0 = snap(d.base);
     for (let h = 4; h <= 7; h++) {
@@ -134,5 +157,35 @@ export function drone(sect: string, seconds = 16): Float32Array {
       for (let i = 0; i < n; i++) out[i] += amp * Math.sin((TAU * f0 * h * i) / RATE);
     }
   }
-  return out;
+  if (!yard) return out;
+  // Gió: nhiễu lọc thông thấp, to nhỏ theo cơn
+  let seed = 12345;
+  let lp = 0;
+  for (let i = 0; i < n; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const w = (seed / 2147483647) * 2 - 1;
+    lp += (w - lp) * 0.02;
+    const gust = 0.5 + 0.5 * Math.sin((TAU * i) / RATE / 7.3) * Math.sin((TAU * i) / RATE / 3.1 + 1);
+    out[i] += lp * 1.6 * (0.3 + 0.7 * gust);
+  }
+  // Chim hót: vài tràng tiếng lướt cao độ
+  const chirps: [at: number, f0: number, f1: number, count: number][] = [
+    [1.2, 3200, 4200, 3],
+    [5.6, 2600, 3600, 2],
+    [9.1, 3800, 2900, 4],
+    [12.4, 3000, 4400, 2],
+  ];
+  for (const [at, f0, f1, count] of chirps) {
+    for (let c = 0; c < count; c++) {
+      const st = Math.round((at + c * 0.16) * RATE);
+      const len = Math.round(0.09 * RATE);
+      let ph = 0;
+      for (let i = 0; i < len && st + i < n; i++) {
+        const k = i / len;
+        ph += (TAU * (f0 + (f1 - f0) * k)) / RATE;
+        out[st + i] += 0.12 * Math.sin(ph) * Math.sin(Math.PI * k);
+      }
+    }
+  }
+  return seamless(out, fade);
 }

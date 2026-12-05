@@ -197,7 +197,7 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         const s = slots.get(a.id);
         const look = looks.get(a.id);
         if (s === undefined || !look) continue;
-        const J = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3);
+        const J = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3, a.carry);
         const fem = look.gender === 'female';
         const L = lookOf(look);
         const k = look.height / 1.7;

@@ -221,8 +221,7 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   let bell: Bell | undefined;
   // Lầu chuông sát góc trước chánh điện (không đè lên hồ sen ở chùa nhỏ)
   if (style.bellTower) {
-    const b = bellTower(parent, ctx, -(courtW / 2 - 4), hall.front + 2.8);
-    if (!low) bell = b;
+    bell = bellTower(parent, ctx, -(courtW / 2 - 4), hall.front + 2.8);
   }
 
   // Phụ kiện riêng của tông

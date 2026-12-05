@@ -14,12 +14,12 @@ test('âm thanh app: WAV hợp lệ, không NaN, nhạc thiền lặp liền m�
     assert.ok(s.every(Number.isFinite));
     assert.ok(Math.abs(s[s.length - 1]) < 0.05, 'tắt dần về 0');
   }
-  for (const sect of Object.keys(DRONES)) {
-    const d = drone(sect, 4);
+  for (const sect of Object.keys(DRONES)) for (const space of ['hall', 'yard'] as const) {
+    const d = drone(sect, 4, space);
     assert.ok(d.every(Number.isFinite), sect);
     // mẫu cuối nối với mẫu đầu: chênh lệch nhỏ như giữa 2 mẫu liền kề bất kỳ
     let maxStep = 0;
     for (let i = 1; i < d.length; i++) maxStep = Math.max(maxStep, Math.abs(d[i] - d[i - 1]));
-    assert.ok(Math.abs(d[0] - d[d.length - 1]) <= maxStep * 1.5, `${sect}: tiếng tách ở chỗ nối vòng lặp`);
+    assert.ok(Math.abs(d[0] - d[d.length - 1]) <= maxStep * 1.5, `${sect}/${space}: tiếng tách ở chỗ nối vòng lặp`);
   }
 });

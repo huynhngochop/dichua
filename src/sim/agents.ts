@@ -1,7 +1,9 @@
 import type { NavGrid, P2 } from './navgrid';
 
 /** Tư thế / hoạt động của một người trong chùa. */
-export type Pose = 'idle' | 'walk' | 'bow' | 'kneel' | 'sit' | 'offer';
+export type Pose = 'idle' | 'walk' | 'bow' | 'kneel' | 'sit' | 'offer' | 'sweep' | 'scoop';
+/** Đồ đang cầm trên tay: lễ vật (hai tay nâng trước ngực) hoặc chổi (cầm chéo). */
+export type Carry = 'item' | 'broom';
 
 export interface Agent {
   id: string;
@@ -33,6 +35,8 @@ export interface Agent {
   dest?: P2;
   /** Đang bước ra khỏi đồ vật (vừa đứng dậy khỏi bồ đoàn) — được phép đi qua ô bị chặn tới khi ra lối trống. */
   leaving?: boolean;
+  /** Đồ đang cầm (ảnh hưởng tư thế tay khi đứng / đi). */
+  carry?: Carry;
 }
 
 export function makeAgent(id: string, kind: Agent['kind'], x: number, z: number, yaw = 0): Agent {
@@ -124,8 +128,9 @@ export function stepAgents(list: Agent[], grid: NavGrid, dt: number): void {
     let sx = 0;
     let sz = 0;
     if (!isFixed(a)) {
+      const ra = rank(a);
       for (const b of list) {
-        if (b === a) continue;
+        if (b === a || rank(b) < ra) continue; // người đứng yên không bị người đang đi xô
         const dx = a.x - b.x;
         const dz = a.z - b.z;
         const min = a.r + b.r + 0.08;
@@ -174,7 +179,14 @@ export function stepAgents(list: Agent[], grid: NavGrid, dt: number): void {
 
 const isFixed = (a: Agent) => a.kind === 'remote' || a.pose === 'sit' || a.pose === 'kneel' || a.pose === 'bow' || a.pose === 'offer' || (!!a.snap && !a.path.length);
 
-/** Ràng buộc cứng: không 2 người nào chồng lên nhau (người đang ngồi/lạy không bị xô). */
+/**
+ * Ai phải nhường khi chạm nhau: đang lễ / ngồi (2) > đứng yên (1) > đang đi (0).
+ * Người hạng thấp hơn tự lùi ra hết; cùng hạng thì chia đôi; hai người cùng đang lễ thì giữ nguyên.
+ * ⇒ người đứng trước bàn thờ không bị người đi tới đẩy đi.
+ */
+const rank = (a: Agent) => (isFixed(a) ? 2 : a.pose === 'walk' && (a.path.length || a.snap) ? 0 : 1);
+
+/** Ràng buộc cứng: không 2 người nào chồng lên nhau (người đang ngồi/lạy/đứng yên không bị xô). */
 function resolveOverlaps(list: Agent[], grid: NavGrid): void {
   for (let it = 0; it < 2; it++) {
     for (let i = 0; i < list.length; i++) {
@@ -190,10 +202,10 @@ function resolveOverlaps(list: Agent[], grid: NavGrid): void {
         const ux = d2 > 1e-8 ? dx / d : 1;
         const uz = d2 > 1e-8 ? dz / d : 0;
         const over = min - d + 0.005;
-        const fa = isFixed(a);
-        const fb = isFixed(b);
-        if (fa && fb) continue;
-        const wa = fa ? 0 : fb ? 1 : 0.5;
+        const ra = rank(a);
+        const rb = rank(b);
+        if (ra === 2 && rb === 2) continue;
+        const wa = ra > rb ? 0 : ra < rb ? 1 : 0.5;
         const wb = 1 - wa;
         if (wa) tryMove(a, grid, a.x - ux * over * wa, a.z - uz * over * wa);
         if (wb) tryMove(b, grid, b.x + ux * over * wb, b.z + uz * over * wb);

@@ -62,7 +62,7 @@ export async function createGlbPeople(scene: THREE.Scene, shadows: boolean): Pro
     scene.add(obj);
     const mixer = new THREE.AnimationMixer(obj);
     const actions: Inst['actions'] = {};
-    for (const p of ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer'] as Pose[]) {
+    for (const p of ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer', 'sweep', 'scoop'] as Pose[]) {
       const clip = THREE.AnimationClip.findByName(tpl.clips, p) ?? (p === 'offer' ? THREE.AnimationClip.findByName(tpl.clips, 'bow') : undefined);
       if (clip) actions[p] = mixer.clipAction(clip);
     }

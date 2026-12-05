@@ -1,9 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lathe } from './geo';
 import { addPolyRoof, addSpire } from './roofs';
 import { box, cone, cyl, group, mesh, sph, type BuildCtx } from './ctx';
-import type { TreeKind } from './styles';
 
 // ───────────────────────── Khói hương ─────────────────────────
 
@@ -351,137 +349,9 @@ export function addPrayerWheels(parent: THREE.Object3D, ctx: BuildCtx, x: number
   if (ctx.lod === 'high') ctx.updaters.push((t) => set(t));
 }
 
-// ───────────────────────── Cây (instanced) ─────────────────────────
-
-export interface TreeSpot {
-  kind: TreeKind;
-  x: number;
-  z: number;
-  y?: number;
-  s: number;
-  ry: number;
-}
-
-type Part = { geo: THREE.BufferGeometry; color: 'trunk' | 'leaf' | 'flower' | 'palm' };
-
-function blob(r: number, x: number, y: number, z: number, sy = 0.85): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(r, 1);
-  g.scale(1, sy, 1);
-  g.translate(x, y, z);
-  return g;
-}
-function moved(g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, rz = 0): THREE.BufferGeometry {
-  if (rx) g.rotateX(rx);
-  if (rz) g.rotateZ(rz);
-  g.translate(x, y, z);
-  return g;
-}
-function merge(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const clean = list.map((g) => {
-    const n = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal') n.deleteAttribute(k);
-    return n;
-  });
-  const out = mergeGeometries(clean, false)!;
-  list.forEach((g) => g.dispose());
-  return out;
-}
-
-function treeParts(kind: TreeKind, low: boolean): Part[] {
-  switch (kind) {
-    case 'bodhi':
-      return [
-        { color: 'trunk', geo: merge([moved(cyl(0.35, 0.7, 4.5, 7), 0, 2.25, 0), moved(cyl(0.12, 0.22, 2.4, 5), 0.7, 4.4, 0, 0, -0.6), moved(cyl(0.12, 0.22, 2.4, 5), -0.6, 4.3, 0.3, 0.3, 0.6)]) },
-        { color: 'leaf', geo: merge(low ? [blob(3.2, 0, 6, 0)] : [blob(2.4, 0, 6.6, 0), blob(2, 1.9, 5.8, 0.4), blob(2, -1.8, 5.9, -0.3), blob(1.8, 0.3, 5.6, 1.9), blob(1.8, -0.2, 5.7, -1.9), blob(1.6, 0.4, 7.9, 0.2)]) },
-      ];
-    case 'frangipani':
-      return [
-        { color: 'trunk', geo: merge([moved(cyl(0.18, 0.3, 2, 6), 0, 1, 0), moved(cyl(0.1, 0.16, 1.6, 5), 0.5, 2.4, 0, 0, -0.5), moved(cyl(0.1, 0.16, 1.6, 5), -0.5, 2.4, 0, 0, 0.5)]) },
-        { color: 'leaf', geo: merge([blob(1.1, 0.9, 3.3, 0), blob(1.1, -0.9, 3.3, 0), blob(1, 0, 3.6, 0.7)]) },
-        ...(low ? [] : [{ color: 'flower' as const, geo: merge([0, 1, 2, 3, 4, 5, 6, 7].map((i) => blob(0.18, Math.cos(i) * 1.1, 3.9 + (i % 3) * 0.2, Math.sin(i * 1.7) * 0.8, 1))) }]),
-      ];
-    case 'cypress':
-      return [
-        { color: 'trunk', geo: moved(cyl(0.15, 0.25, 1.2, 6), 0, 0.6, 0) },
-        { color: 'leaf', geo: moved(lathe([[0, 0], [0.9, 0.3], [1.1, 1.5], [0.9, 3.2], [0.5, 4.6], [0, 5.4]], low ? 6 : 10), 0, 0.8, 0) },
-      ];
-    case 'pine':
-      return [
-        { color: 'trunk', geo: moved(cyl(0.18, 0.32, 5, 6), 0, 2.5, 0) },
-        { color: 'leaf', geo: merge([moved(cone(2.2, 2.6, 8), 0, 3.2, 0), moved(cone(1.7, 2.3, 8), 0, 4.7, 0), moved(cone(1.1, 2, 8), 0, 6.1, 0)]) },
-      ];
-    case 'palm': {
-      const leaves: THREE.BufferGeometry[] = [];
-      for (let i = 0; i < (low ? 6 : 12); i++) {
-        const a = (i / (low ? 6 : 12)) * Math.PI * 2;
-        const l = new THREE.ConeGeometry(0.35, 2.4, 4);
-        l.scale(1, 1, 0.25);
-        l.rotateZ(-Math.PI / 2 + 0.35);
-        l.translate(1.1, 0, 0);
-        l.rotateY(a);
-        l.translate(0, 9.2, 0);
-        leaves.push(l);
-      }
-      leaves.push(blob(0.6, 0, 9.1, 0, 1));
-      return [
-        { color: 'trunk', geo: moved(cyl(0.2, 0.3, 9, 7), 0, 4.5, 0) },
-        { color: 'palm', geo: merge(leaves) },
-      ];
-    }
-    case 'bamboo': {
-      const stems: THREE.BufferGeometry[] = [];
-      const tops: THREE.BufferGeometry[] = [];
-      const n = low ? 4 : 8;
-      for (let i = 0; i < n; i++) {
-        const a = i * 2.39;
-        const r = 0.3 + (i % 3) * 0.25;
-        const h = 6.5 + (i % 4) * 0.8;
-        const lean = (i % 2 ? 1 : -1) * 0.05;
-        stems.push(moved(cyl(0.06, 0.08, h, 5), Math.cos(a) * r, h / 2, Math.sin(a) * r, lean, -lean));
-        tops.push(blob(0.9, Math.cos(a) * (r + 0.4), h - 0.6, Math.sin(a) * (r + 0.4), 1.4));
-      }
-      return [
-        { color: 'palm', geo: merge(stems) },
-        { color: 'leaf', geo: merge(tops) },
-      ];
-    }
-  }
-}
-
-export function plantTrees(parent: THREE.Object3D, ctx: BuildCtx, spots: TreeSpot[]): void {
-  const P = ctx.style.palette;
-  const colors = {
-    trunk: ctx.kit.std(0x5a4030, { rough: 1, flat: true }),
-    leaf: ctx.kit.std(P.foliage, { rough: 0.95, flat: true }),
-    flower: ctx.kit.std(0xfff1e0, { rough: 0.8, emissive: 0x332200, emissiveIntensity: 0.2 }),
-    palm: ctx.kit.std(0x6f8f3a, { rough: 0.9, flat: true }),
-  };
-  const byKind = new Map<TreeKind, TreeSpot[]>();
-  spots.forEach((s) => byKind.set(s.kind, [...(byKind.get(s.kind) ?? []), s]));
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const tint = new THREE.Color();
-  byKind.forEach((list, kind) => {
-    for (const part of treeParts(kind, ctx.lod === 'low')) {
-      const im = new THREE.InstancedMesh(ctx.kit.track(part.geo), colors[part.color], list.length);
-      list.forEach((s, i) => {
-        q.setFromAxisAngle(up, s.ry);
-        m.compose(new THREE.Vector3(s.x, s.y ?? 0, s.z), q, new THREE.Vector3(s.s, s.s, s.s));
-        im.setMatrixAt(i, m);
-        if (part.color === 'leaf' || part.color === 'palm') {
-          const v = 0.8 + ctx.rng() * 0.35;
-          im.setColorAt(i, tint.setRGB(v, v * (0.95 + ctx.rng() * 0.1), v * 0.9));
-        }
-      });
-      im.castShadow = ctx.lod === 'high';
-      im.receiveShadow = true;
-      im.userData.dynamic = true;
-      im.computeBoundingSphere();
-      parent.add(im);
-    }
-  });
-}
+// ───────────────────────── Cây ─────────────────────────
+// Dựng ở trees.ts (cành phân nhánh + thẻ lá); giữ đường import cũ cho garden.ts.
+export { plantTrees, type TreeSpot } from './trees';
 
 export function scatterRocks(parent: THREE.Object3D, ctx: BuildCtx, spots: { x: number; z: number; s: number }[]): void {
   const im = new THREE.InstancedMesh(ctx.kit.track(new THREE.DodecahedronGeometry(1, 0)), ctx.kit.std(0x8d877c, { flat: true, rough: 1 }), spots.length);

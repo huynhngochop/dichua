@@ -143,7 +143,13 @@ const temple: Page = async (el, { slug }) => {
   const onUp = (e: PointerEvent) => {
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
     const r = canvas.getBoundingClientRect();
-    if (scene.walkToScreen(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)) {
+    // chạm bồ đoàn ⇒ tới ngồi; chạm mặt đất ⇒ đi tới
+    const res = scene.tapScreen(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    if (res === 'taken') toast('Bồ đoàn này đã có người ngồi');
+    else if (res === 'sit') {
+      mark('walk');
+      standBtn.hidden = false;
+    } else if (res === 'walk') {
       mark('walk');
       standBtn.hidden = true;
     }

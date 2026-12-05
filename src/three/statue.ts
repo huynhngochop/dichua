@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lathe } from './geo';
 import { box, cone, cyl, mesh, sph, tube, type BuildCtx } from './ctx';
+import { addSculptedHead } from './face';
 import type { StatueKind } from './styles';
 
 /**
@@ -41,14 +42,10 @@ export function addBuddha(parent: THREE.Object3D, ctx: BuildCtx, kind: StatueKin
   mesh(g, sph(1, seg, 12), body, 0, 0.88, 0.05, { s: [1.0, 0.32, 0.74] });
   // Thân
   mesh(g, lathe([[0, 0], [0.62, 0], [0.66, 0.3], [0.58, 0.72], [0.62, 1.05], [0.5, 1.26], [0.22, 1.36], [0.16, 1.48], [0, 1.48]], seg), body, 0, 0.86, 0, { s: [1, 1, 0.72] });
-  // Đầu, nhục kế, tai
-  mesh(g, sph(0.34, seg, 14), body, 0, 2.58, 0.02, { s: [0.92, 1.06, 0.96] });
-  if (kind === 'theravada') {
-    mesh(g, sph(0.13, 10, 8), body, 0, 2.92, 0);
-    mesh(g, cone(0.08, 0.5, 8), body, 0, 3.22, 0);
-  } else {
-    mesh(g, sph(0.17, 12, 10), body, 0, 2.9, 0);
-  }
+  // Đầu có khuôn mặt (mắt khép, mũi, môi, cằm), tai dài, tóc xoắn ốc, nhục kế, bạch hào
+  addSculptedHead(g, ctx, body, 0, 2.6, 0.04, 0.74, { curls: true, ushnisha: kind === 'theravada' ? 'flame' : 'round', urna: kind !== 'theravada' });
+  // Cổ có ba ngấn (tam đạo)
+  mesh(g, cyl(0.15, 0.19, 0.24, seg), body, 0, 2.2, 0.02);
   if (kind === 'vajra') {
     // Mũ ngũ Phật
     for (let k = 0; k < 5; k++) {
@@ -57,7 +54,6 @@ export function addBuddha(parent: THREE.Object3D, ctx: BuildCtx, kind: StatueKin
     }
   }
   for (const sx of [-1, 1]) {
-    mesh(g, sph(0.07, 6, 6), body, sx * 0.32, 2.5, 0, { s: [0.6, 2.4, 0.9] });
     // Tay: từ vai xuống đặt trong lòng (ấn thiền định)
     const arm = new THREE.CatmullRomCurve3([
       new THREE.Vector3(sx * 0.52, 2.02, 0),
@@ -101,8 +97,10 @@ export function addGuanyin(parent: THREE.Object3D, ctx: BuildCtx, height: number
   const seg = low ? 10 : 24;
   mesh(g, cyl(0.7, 0.8, 0.3, seg), kit.std(0xe8b6b9, { rough: 0.6 }), 0, 0.15, 0);
   mesh(g, lathe([[0, 0], [0.55, 0], [0.48, 0.3], [0.4, 1.4], [0.44, 2.15], [0.36, 2.55], [0.17, 2.7], [0, 2.7]], seg), white, 0, 0.3, 0, { s: [1, 1, 0.8] });
-  mesh(g, sph(0.24, seg, 12), white, 0, 3.15, 0.02);
-  mesh(g, lathe([[0, 0], [0.26, 0], [0.18, 0.35], [0.05, 0.55], [0, 0.6]], seg), white, 0, 3.12, -0.04);
+  addSculptedHead(g, ctx, white, 0, 3.15, 0.02, 0.5, { curls: false, ushnisha: 'none', bun: true, urna: true });
+  // Khăn choàng trùm đầu, chừa mặt
+  const veil = [[0.27, 0], [0.29, 0.12], [0.24, 0.3], [0.12, 0.42], [0, 0.45]].map(([r, h]) => new THREE.Vector2(r, h));
+  mesh(g, kit.track(new THREE.LatheGeometry(veil, seg, Math.PI / 3, (Math.PI * 4) / 3)), kit.std(0xf3f0ea, { rough: 0.5, side: THREE.DoubleSide }), 0, 3.12, -0.02);
   // Bình cam lồ
   mesh(g, lathe([[0, 0], [0.08, 0], [0.12, 0.12], [0.05, 0.28], [0.07, 0.36], [0, 0.36]], 12), white, 0.32, 1.9, 0.3);
   mesh(g, new THREE.TorusGeometry(0.62, 0.03, 6, 32), kit.glow(0xffe7a6, 0.7), 0, 3.15, -0.3, { shadow: false });
@@ -125,9 +123,8 @@ export function addKsitigarbha(parent: THREE.Object3D, ctx: BuildCtx, height: nu
   // Áo cà sa phủ thân + vạt chéo vai
   mesh(g, lathe([[0, 0], [0.55, 0], [0.5, 0.3], [0.42, 1.4], [0.46, 2.15], [0.36, 2.55], [0.17, 2.7], [0, 2.7]], seg), robe, 0, 0.3, 0, { s: [1, 1, 0.8] });
   mesh(g, box(0.18, 1.7, 0.05), gold, 0.05, 2.0, 0.34, { rz: 0.45 });
-  // Đầu tròn, tai dài
-  mesh(g, sph(0.25, seg, 12), gold, 0, 3.15, 0.02);
-  for (const sx of [-1, 1]) mesh(g, sph(0.05, 6, 6), gold, sx * 0.24, 3.08, 0, { s: [0.6, 2.2, 0.9] });
+  // Đầu tròn (tướng tỳ kheo) có khuôn mặt, tai dài
+  addSculptedHead(g, ctx, gold, 0, 3.13, 0.02, 0.52, { curls: false, ushnisha: 'none', urna: true });
   // Ngọc minh châu (tay trái, trước ngực)
   mesh(g, sph(0.09, 10, 8), gold, -0.2, 1.95, 0.42, { s: [1.3, 0.5, 1] });
   mesh(g, sph(0.08, 12, 10), kit.glow(0xfff1c2, 1.6), -0.2, 2.05, 0.42, { shadow: false });

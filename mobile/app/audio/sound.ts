@@ -1,13 +1,13 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import { kv } from '../lib/storage';
-import { bell, chime, drone, drum, wav, woodfish } from './synth';
+import { bell, chime, drone, drum, wav, woodfish, type Space } from './synth';
 
 /**
  * Âm thanh của app: tổng hợp 1 lần thành WAV trong thư mục cache (không đóng gói file),
  * phát bằng expo-audio. Mỗi tiếng có vài player xoay vòng để gõ nhanh không bị cắt.
  */
-const VERSION = 1;
+const VERSION = 2;
 const SOUND_KEY = 'dichua:sound';
 
 export const soundOn = () => kv.getItem(SOUND_KEY) !== 'off';
@@ -27,29 +27,51 @@ async function ensureMode(): Promise<void> {
   }
 }
 
-function fileFor(name: string, make: () => Float32Array): string {
-  const f = new File(Paths.cache, `dichua-${name}-v${VERSION}.wav`);
-  if (!f.exists) {
-    f.create();
-    f.write(wav(make()));
+function fileFor(name: string, make: () => Float32Array): string | null {
+  try {
+    const f = new File(Paths.cache, `dichua-${name}-v${VERSION}.wav`);
+    if (!f.exists) {
+      f.create({ overwrite: true });
+      f.write(wav(make()));
+    }
+    return f.uri;
+  } catch (e) {
+    console.warn('[dichua] không tạo được âm thanh', name, e instanceof Error ? e.message : e);
+    return null;
   }
-  return f.uri;
 }
 
-const pools = new Map<string, { players: AudioPlayer[]; next: number }>();
+const pools = new Map<string, { players: AudioPlayer[]; next: number } | null>();
+function pool(name: string, make: () => Float32Array, voices: number): { players: AudioPlayer[]; next: number } | null {
+  if (pools.has(name)) return pools.get(name)!;
+  const uri = fileFor(name, make);
+  const pl = uri ? { players: Array.from({ length: voices }, () => createAudioPlayer({ uri })), next: 0 } : null;
+  pools.set(name, pl);
+  return pl;
+}
 function play(name: string, make: () => Float32Array, volume = 1, voices = 3): void {
   if (!soundOn()) return;
   void ensureMode();
-  let pool = pools.get(name);
-  if (!pool) {
-    const uri = fileFor(name, make);
-    pool = { players: Array.from({ length: voices }, () => createAudioPlayer({ uri })), next: 0 };
-    pools.set(name, pool);
+  const pl = pool(name, make, voices);
+  if (!pl) return;
+  const p = pl.players[pl.next];
+  pl.next = (pl.next + 1) % pl.players.length;
+  try {
+    p.volume = volume;
+    // Không chờ seekTo: trên Android lời hứa của seekTo có thể chưa xong khi âm thanh chưa nạp ⇒ play không bao giờ chạy
+    if (p.currentTime > 0.01) void p.seekTo(0).catch(() => {});
+    p.play();
+  } catch (e) {
+    console.warn('[dichua] không phát được', name, e instanceof Error ? e.message : e);
   }
-  const p = pool.players[pool.next];
-  pool.next = (pool.next + 1) % pool.players.length;
-  p.volume = volume;
-  void p.seekTo(0).then(() => p.play());
+}
+
+/** Tạo sẵn & nạp trước các tiếng hay dùng (gọi khi vào chùa) ⇒ bấm là kêu ngay. */
+export function warmSounds(): void {
+  void ensureMode();
+  pool('bell', () => bell(98, 7), 2);
+  pool('mo', () => woodfish(), 4);
+  pool('chime', () => chime(), 2);
 }
 
 export const sfx = {
@@ -61,22 +83,35 @@ export const sfx = {
 };
 
 let loop: AudioPlayer | null = null;
-/** Nhạc thiền nền theo tông (lặp liền mạch). */
-export function startDrone(sect: string, volume = 0.5): void {
+let loopKey = '';
+/** Nhạc thiền nền theo tông và không gian (sân vườn / chánh điện), lặp liền mạch. Gọi lại cùng tham số thì giữ nguyên. */
+export function startDrone(sect: string, volume = 0.5, space: Space = 'hall'): void {
+  const key = `${sect}-${space}`;
+  if (loop && loopKey === key) {
+    loop.volume = volume;
+    return;
+  }
   stopDrone();
   if (!soundOn()) return;
   void ensureMode();
-  const uri = fileFor(`drone-${sect}`, () => drone(sect));
-  loop = createAudioPlayer({ uri });
-  loop.loop = true;
-  loop.volume = volume;
-  loop.play();
+  const uri = fileFor(`drone-${key}`, () => drone(sect, 16, space));
+  if (!uri) return;
+  try {
+    loop = createAudioPlayer({ uri });
+    loopKey = key;
+    loop.loop = true;
+    loop.volume = volume;
+    loop.play();
+  } catch (e) {
+    console.warn('[dichua] không phát được nhạc nền', e instanceof Error ? e.message : e);
+  }
 }
 export function stopDrone(): void {
   if (!loop) return;
   loop.pause();
   loop.remove();
   loop = null;
+  loopKey = '';
 }
 
 /** Phát bản ghi trực tuyến (tụng theo). */
@@ -87,12 +122,12 @@ export function streamPlayer(url: string): AudioPlayer {
 
 export function stopAll(): void {
   stopDrone();
-  for (const p of pools.values()) for (const pl of p.players) pl.pause();
+  for (const p of pools.values()) for (const pl of p?.players ?? []) pl.pause();
 }
 
 /** Giải phóng khi app đóng (hiếm khi cần: pool nhỏ, dùng lại suốt phiên). */
 export function releaseAll(): void {
   stopDrone();
-  for (const p of pools.values()) for (const pl of p.players) pl.remove();
+  for (const p of pools.values()) for (const pl of p?.players ?? []) pl.remove();
   pools.clear();
 }

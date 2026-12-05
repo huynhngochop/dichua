@@ -48,8 +48,12 @@ export class OrbitRig implements CameraRig {
   update(): boolean {
     this.off.subVectors(this.camera.position, this.target);
     this.sph.setFromVector3(this.off);
-    this.sph.theta += this.dTheta;
-    this.sph.phi = THREE.MathUtils.clamp(this.sph.phi + this.dPhi, this.minPolarAngle, this.maxPolarAngle);
+    // Mượt nhưng KHÔNG khuếch đại: mỗi khung áp 30% phần còn lại ⇒ tổng góc xoay đúng bằng quãng ngón tay kéo
+    // (bản cũ cộng dồn cả phần đã áp nên xoay gấp ~5 lần, quá nhanh).
+    const kT = this.dTheta * 0.3;
+    const kP = this.dPhi * 0.3;
+    this.sph.theta += kT;
+    this.sph.phi = THREE.MathUtils.clamp(this.sph.phi + kP, this.minPolarAngle, this.maxPolarAngle);
     this.sph.radius = THREE.MathUtils.clamp(this.sph.radius * this.scale, this.minDistance, this.maxDistance);
     this.sph.makeSafe();
     this.target.add(this.panOffset);
@@ -57,9 +61,8 @@ export class OrbitRig implements CameraRig {
     this.camera.position.copy(this.target).add(this.off);
     this.camera.lookAt(this.target);
     const moved = this.dTheta !== 0 || this.dPhi !== 0 || this.scale !== 1 || this.panOffset.lengthSq() > 0;
-    // giảm dần cho mượt (giống damping)
-    this.dTheta *= 0.82;
-    this.dPhi *= 0.82;
+    this.dTheta -= kT;
+    this.dPhi -= kP;
     if (Math.abs(this.dTheta) < 1e-4) this.dTheta = 0;
     if (Math.abs(this.dPhi) < 1e-4) this.dPhi = 0;
     this.scale = 1;

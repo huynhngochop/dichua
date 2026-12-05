@@ -184,13 +184,15 @@ export function createLeaves(parent: THREE.Object3D, kit: Kit, rng: Rng, updater
 /** Chổi tre + ky hốt rác cầm tay (bám theo nhân vật mỗi khung hình). */
 export function createChoreTools(parent: THREE.Object3D, kit: Kit): { broom: THREE.Group; pan: THREE.Group; heap: THREE.Mesh } {
   const bamboo = kit.std(0xb89a5a, { rough: 0.7 });
-  const straw = kit.std(0x8a6a34, { rough: 1 });
+  const straw = kit.std(0x8a6a34, { rough: 1, side: THREE.DoubleSide });
   const broom = new THREE.Group();
   const stick = new THREE.Mesh(kit.track(new THREE.CylinderGeometry(0.018, 0.022, 1.25, 6)), bamboo);
   stick.position.y = 0.62;
-  const bristle = new THREE.Mesh(kit.track(new THREE.ConeGeometry(0.16, 0.45, 8, 1, true)), straw);
-  bristle.position.y = 0.05;
+  // chổi tre: đầu chổi xoè dẹt như chổi quét sân thật
+  const bristle = new THREE.Mesh(kit.track(new THREE.ConeGeometry(0.2, 0.55, 10, 1, true)), straw);
+  bristle.position.y = 0.12;
   bristle.rotation.x = Math.PI;
+  bristle.scale.set(1.6, 1, 0.45);
   broom.add(stick, bristle);
 
   const pan = new THREE.Group();
