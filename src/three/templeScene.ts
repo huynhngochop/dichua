@@ -294,10 +294,6 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   engine.setUpdaters(updaters);
 
   // ───── Lễ vật (hiệu ứng tại chỗ) ─────
-  const dyn = (o: THREE.Object3D) => {
-    o.userData.dynamic = true;
-    hall.interior.add(o);
-  };
   const off = hall.offering;
   const local = (x: number, y: number, z: number) => hall.interior.worldToLocal(new THREE.Vector3(off.x + x, off.y + y, off.z + z));
 
