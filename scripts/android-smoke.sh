@@ -78,9 +78,9 @@ if alive; then
 
   step "Góc Chánh điện" "tap_ui '[|]Chánh điện$'" 12
   shot 05-chanh-dien
-  step "Góc Bàn thờ (mặt tượng)" "tap_ui '[|]Bàn thờ$'" 12
+  step "Góc Bàn Phật (mặt tượng)" "tap_ui '[|]Bàn Phật$' 30" 12
   shot 06-ban-tho
-  step "Góc Chánh điện lại" "tap_ui '[|]Chánh điện$'" 8
+  step "Góc Toàn điện" "tap_ui '[|]Toàn điện$'" 8
 
   step "Thỉnh chuông" "tap_ui '[|]Thỉnh chuông$'" 6
   shot 07-thinh-chuong
@@ -121,7 +121,8 @@ if alive; then
   audio_check "đang thiền"
   step "Đóng bảng thiền" "tap_ui '[|]Đóng bảng thiền$'" 3
 
-  step "Ra cổng" "tap_ui '[|]Cổng$'" 10
+  step "Ra sân" "tap_ui '[|]Ra sân$'" 10
+  step "Ra cổng" "tap_ui '[|]Cổng$' 30" 10
   shot 13-ngoai-san
   step "Công quả" "tap_ui '[|]Công quả$'" 6
   step "Nhận chổi" "tap_ui '^Nhận chổi'" 3
@@ -138,7 +139,7 @@ if alive; then
   shot 18-ban-do-sau-khi-vieng
   step "Sang tab Cửa hàng" "tap_ui '^Cửa hàng[|]'" 3
   step "Tab Chùa ⇒ vào thẳng chùa lần trước" "tap_ui '^Chùa[|]'" 3
-  step "Đã ở trong chùa (góc Bàn thờ)" "tap_ui '[|]Bàn thờ$' 50" 8
+  step "Đã ở trong chùa (góc Toàn cảnh)" "tap_ui '[|]Toàn (cảnh|điện)$' 50" 8
   shot 19-vao-lai-chua-cu
 fi
 

@@ -99,6 +99,10 @@ export interface TempleScene {
   offerItem(item: OfferItem, slotId: string): Promise<boolean>;
   /** Cầm lễ vật trên tay (null = cất đi) rồi tự đi tới trước bàn lễ; true khi đã tới. */
   holdItem(item: OfferItem | null): Promise<boolean>;
+  /** Chùa có lò hoá vàng. */
+  readonly hasFurnace: boolean;
+  /** Đi tới lò hoá vàng, vái rồi bỏ vàng mã vào lò (lửa bùng lên). */
+  burnVotive(): Promise<boolean>;
   /** Lễ vật đang cầm trên tay. */
   heldItem(): OfferItem | null;
   /**
@@ -507,7 +511,8 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   let carried = 0;
   let clock = 0;
   /** Đi tới (x, z); resolve true khi tới nơi (hoặc false nếu không có đường / bị kẹt quá lâu). */
-  const walkTo = (x: number, z: number, yaw?: number) =>
+  /** Đi tới (x, z). `cam` = camera chạy theo người (tắt khi người gọi tự đặt góc nhìn, ví dụ chọn góc Quan Âm). */
+  const walkTo = (x: number, z: number, yaw?: number, cam = true) =>
     new Promise<boolean>((resolve) => {
       if (!player) return resolve(false);
       const p = player;
@@ -540,7 +545,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       const ok = goTo(p, grid, dest, { yaw, onArrive: (a) => finish(Math.hypot(a.x - dest.x, a.z - dest.z) < 1) });
       if (!ok) return finish(false);
       setTimeout(() => finish(Math.hypot(p.x - dest.x, p.z - dest.z) < 1), 25000);
-      if (!following) void api.follow();
+      if (cam && !following) void api.follow();
     });
   const atBin = () => walkTo(garden.bin.x - 0.9, garden.bin.z + 0.2, Math.PI / 2);
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -696,9 +701,25 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       limits('follow');
     },
     perform: (act, o = {}) =>
-      new Promise((resolve) => {
-        if (!player) return resolve(false);
+      new Promise((done) => {
+        if (!player) return done(false);
         const p = player;
+        // Không bao giờ treo: quá 15 s chưa tới chỗ (kẹt đông người, bị lệnh đi khác thay thế) ⇒ báo không được
+        let settled = false;
+        const resolve = (v: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearInterval(watch);
+          done(v);
+        };
+        const t0 = Date.now();
+        const watch = setInterval(() => {
+          if (Date.now() - t0 > 15000 || (p.onArrive !== mine && !settled && p.pose === 'walk')) {
+            release();
+            resolve(false);
+          }
+        }, 400);
+        let mine: ((a: Agent) => void) | undefined;
         release();
         let spot: Spot | null = null;
         for (const k of kindFor[act]) if ((spot = crowd.claim(k, 'me', p))) break;
@@ -711,10 +732,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
           p.y = grid.heightAt(p.x, p.z);
         }
         const s = spot;
-        const ok = goTo(p, grid, s, {
-          yaw: s.yaw,
-          snap: s.snap,
-          onArrive: (a) => {
+        mine = (a: Agent) => {
             if (Math.hypot(a.x - (s.snap?.x ?? s.x), a.z - (s.snap?.z ?? s.z)) > 0.7) {
               release();
               return resolve(false);
@@ -723,8 +741,8 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
             setPose(a, act === 'donate' ? 'bow' : act);
             if (o.hold) setTimeout(() => a.pose === (act === 'donate' ? 'bow' : act) && api.standUp(), o.hold * 1000);
             resolve(true);
-          },
-        });
+        };
+        const ok = goTo(p, grid, s, { yaw: s.yaw, snap: s.snap, onArrive: mine });
         if (!ok) {
           release();
           resolve(false);
@@ -836,13 +854,13 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     enterHall: async () => {
       if (!player) return false;
       if (inHall(player.x, player.z)) return true;
-      const ok = await walkTo(0, hall.front - 3.5, Math.PI);
+      const ok = await walkTo(0, hall.front - 3.5, Math.PI, false);
       return ok && inHall(player.x, player.z);
     },
     leaveHall: async () => {
       if (!player) return false;
       if (!inHall(player.x, player.z)) return true;
-      return walkTo(0, hall.front + 3, Math.PI);
+      return walkTo(0, hall.front + 3, Math.PI, false);
     },
     bells: { yard: !!garden.bell, hall: !!hall.bell },
     ringBellAt: async (where) => {
@@ -863,6 +881,20 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     },
     altarSlots: () => ALTAR_SLOTS.map((x) => ({ id: x.id, label: x.label, taken: slotObjs.has(x.id) })),
     heldItem: () => heldInfo,
+    hasFurnace: !!garden.furnace,
+    burnVotive: async () => {
+      const f = garden.furnace;
+      if (!f || !player) return false;
+      if (!(await walkTo(f.stand.x, f.stand.z, f.yaw))) return false;
+      const pl = player;
+      pl.goalYaw = f.yaw;
+      setPose(pl, 'offer');
+      await wait(1500);
+      f.burn(5);
+      await wait(1200);
+      if (pl.pose === 'offer') setPose(pl, 'idle');
+      return true;
+    },
     holdItem: async (item) => {
       if (!player) return false;
       takeInHand(item);
@@ -894,9 +926,15 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     placeHeld: async (slotId) => {
       const item = heldInfo;
       if (!player || !item) return null;
-      const ok = await api.perform('offer', { hold: 3 });
-      if (!ok) return null;
-      await wait(1300); // nâng lễ vật ngang trán rồi mới đặt
+      // dâng ngay tại chỗ đang đứng trước bàn lễ: quay mặt vào bàn, nâng ngang trán rồi đặt (không phải giành chỗ)
+      const pl = player;
+      pl.path = [];
+      pl.dest = undefined;
+      pl.onArrive = undefined;
+      pl.goalYaw = Math.atan2(hall.offering.x - pl.x, hall.offering.z - pl.z);
+      setPose(pl, 'offer');
+      await wait(1300);
+      setTimeout(() => pl.pose === 'offer' && setPose(pl, 'idle'), 1700);
       takeInHand(null);
       place(item, slotId);
       if (!following) void api.follow();

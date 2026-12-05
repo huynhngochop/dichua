@@ -3,7 +3,7 @@
  * (chạy `node scripts/gen-shop-seed.mjs` để sinh supabase/seed_shop.sql).
  * Giá tính bằng điểm Liên Hoa (tiền ảo trong site).
  */
-export type ItemCategory = 'beads' | 'bracelet' | 'flower' | 'fruit' | 'lamp' | 'outfit';
+export type ItemCategory = 'beads' | 'bracelet' | 'flower' | 'fruit' | 'lamp' | 'outfit' | 'votive';
 
 export interface OutfitLook {
   top: number;
@@ -59,6 +59,10 @@ export const CATALOG: CatalogItem[] = [
   { id: 'den-sen', category: 'lamp', name: 'Đèn hoa sen', desc: 'Ngọn đèn cầu an.', price: 10, color: 0xffb347, consumable: true },
   { id: 'den-duoc', category: 'lamp', name: 'Đèn dầu bơ', desc: 'Đèn bơ kiểu Himalaya.', price: 14, color: 0xffcf6a, consumable: true },
 
+  // Vàng mã / sớ — hoá ở lò hoá vàng ngoài sân
+  { id: 'vang-ma', category: 'votive', name: 'Xấp vàng mã', desc: 'Giấy tiền vàng bạc, hoá ở lò hoá vàng ngoài sân.', price: 6, color: 0xe2b23c, consumable: true },
+  { id: 'so-cau-an', category: 'votive', name: 'Sớ cầu an', desc: 'Lá sớ cầu bình an cho gia đình, hoá sau khi lễ.', price: 10, color: 0xf0d48a, consumable: true },
+
   // Trang phục
   { id: 'thuong-phuc', category: 'outfit', name: 'Thường phục trắng', desc: 'Áo trắng, quần sẫm — trang phục lịch sự đi chùa.', price: 0, color: 0xf2efe6, consumable: false, free: true, sect: null,
     look: { top: 0xf2efe6, bottom: 0x2b2b35, robe: 0, robeLen: 0, shoes: 0x2a2220 } },
@@ -98,6 +102,7 @@ export const CATEGORY_LABEL: Record<ItemCategory, string> = {
   fruit: 'Mâm quả',
   lamp: 'Đèn',
   outfit: 'Trang phục',
+  votive: 'Vàng mã',
 };
 
 /** Điểm tặng mỗi ngày và lần đầu. */

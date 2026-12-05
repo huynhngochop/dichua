@@ -90,9 +90,27 @@ export function surfaceNets(f: SDF, min: [number, number, number], max: [number,
   const nz = Math.ceil((max[2] - min[2]) / cell) + 1;
   const vals = new Float32Array(nx * ny * nz);
   const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++)
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++) vals[at(i, j, k)] = f(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
+  // Dải hẹp: lấy mẫu thô (mỗi C ô) trước; điểm lưới mịn nào ở xa bề mặt (|SDF thô| lớn) thì mượn giá trị thô
+  // (chỉ cần đúng dấu), chỉ tính SDF thật quanh bề mặt ⇒ ít hơn ~6–10 lần phép tính, dựng tượng nhanh hơn hẳn.
+  const C = 4;
+  const cxN = Math.ceil((nx - 1) / C) + 1;
+  const cyN = Math.ceil((ny - 1) / C) + 1;
+  const czN = Math.ceil((nz - 1) / C) + 1;
+  const coarse = new Float32Array(cxN * cyN * czN);
+  for (let k = 0; k < czN; k++)
+    for (let j = 0; j < cyN; j++)
+      for (let i = 0; i < cxN; i++) coarse[i + cxN * (j + cyN * k)] = f(min[0] + i * C * cell, min[1] + j * C * cell, min[2] + k * C * cell);
+  const far = C * cell * 1.4;
+  for (let k = 0; k < nz; k++) {
+    const ck = Math.min(czN - 1, Math.round(k / C));
+    for (let j = 0; j < ny; j++) {
+      const cj = Math.min(cyN - 1, Math.round(j / C));
+      for (let i = 0; i < nx; i++) {
+        const cv = coarse[Math.min(cxN - 1, Math.round(i / C)) + cxN * (cj + cyN * ck)];
+        vals[at(i, j, k)] = Math.abs(cv) > far ? cv : f(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
+      }
+    }
+  }
 
   const vid = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
   const cid = (i: number, j: number, k: number) => i + (nx - 1) * (j + (ny - 1) * k);
@@ -415,37 +433,74 @@ export function headSDF(): SDF {
   };
 }
 
+/**
+ * Kho lưu kết quả điêu khắc bền vững (app: file trên máy) ⇒ chỉ tính một lần sau khi cài / cập nhật;
+ * các lần mở chùa sau đọc lại tức thì. Web không cần (V8 tính nhanh) nên để trống.
+ * Đổi hình dạng SDF thì tăng SCULPT_VERSION để bỏ bản cũ.
+ */
+export interface SculptStore {
+  get(key: string): Sculpted | null;
+  put(key: string, s: Sculpted): void;
+}
+export const SCULPT_VERSION = 'v1';
+let store: SculptStore | null = null;
+export function setSculptStore(s: SculptStore | null): void {
+  store = s;
+}
 const cache = new Map<string, Sculpted>();
-/** Đầu tượng (cache theo độ phân giải). */
-export function sculptedHead(high: boolean): Sculpted {
-  const key = `head:${high}`;
+function cached(key: string, make: () => Sculpted): Sculpted {
   let s = cache.get(key);
-  if (!s) {
-    const f = headSDF();
-    s = bakeAO(f, surfaceNets(f, [-0.5, -0.62, -0.5], [0.5, 0.56, 0.56], high ? 0.016 : 0.022), 0.02, 1.4);
-    cache.set(key, s);
+  if (s) return s;
+  try {
+    s = store?.get(`${SCULPT_VERSION}-${key}`) ?? undefined;
+  } catch {
+    s = undefined;
   }
+  if (!s) {
+    s = make();
+    try {
+      store?.put(`${SCULPT_VERSION}-${key}`, s);
+    } catch {
+      // ghi đĩa lỗi: vẫn dùng bản trong bộ nhớ
+    }
+  }
+  cache.set(key, s);
   return s;
 }
-/** Thân Bồ Tát đứng (cache như buddhaBody). */
-export function standingBody(pose: 'guanyin' | 'ksitigarbha', low: boolean): Sculpted {
-  const key = `stand:${pose}:${low}`;
-  let s = cache.get(key);
-  if (!s) {
-    const f = standingBodySDF(pose);
-    s = bakeAO(f, surfaceNets(f, [-0.8, 0.26, -0.5], [0.8, 2.98, 0.62], low ? 0.045 : 0.036), 0.035);
-    cache.set(key, s);
-  }
-  return s;
-}
+
 /** Thân tượng (cache theo kiểu ấn + độ phân giải): lần sau vào chùa khác không phải tính lại. */
 export function buddhaBody(mudra: 'dhyana' | 'earth', rightShoulderBare: boolean, low: boolean): Sculpted {
-  const key = `${mudra}:${rightShoulderBare}:${low}`;
-  let s = cache.get(key);
-  if (!s) {
+  return cached(`body-${mudra}-${rightShoulderBare ? 1 : 0}-${low ? 'lo' : 'hi'}`, () => {
     const f = buddhaBodySDF(mudra, rightShoulderBare);
-    s = bakeAO(f, surfaceNets(f, [-1.3, 0.6, -0.65], [1.3, 2.38, 1.0], low ? 0.05 : 0.04));
-    cache.set(key, s);
-  }
-  return s;
+    return bakeAO(f, surfaceNets(f, [-1.3, 0.6, -0.65], [1.3, 2.38, 1.0], low ? 0.05 : 0.04));
+  });
+}
+
+/** Thân Bồ Tát đứng (cache như buddhaBody). */
+export function standingBody(pose: 'guanyin' | 'ksitigarbha', low: boolean): Sculpted {
+  return cached(`stand-${pose}-${low ? 'lo' : 'hi'}`, () => {
+    const f = standingBodySDF(pose);
+    return bakeAO(f, surfaceNets(f, [-0.8, 0.26, -0.5], [0.8, 2.98, 0.62], low ? 0.045 : 0.036), 0.035);
+  });
+}
+
+/** Đầu tượng (cache theo độ phân giải). */
+export function sculptedHead(high: boolean): Sculpted {
+  return cached(`head-${high ? 'hi' : 'lo'}`, () => {
+    const f = headSDF();
+    return bakeAO(f, surfaceNets(f, [-0.5, -0.62, -0.5], [0.5, 0.56, 0.56], high ? 0.016 : 0.022), 0.02, 1.4);
+  });
+}
+
+/**
+ * Các khối tượng cần cho chùa sắp vào, mỗi khối một việc riêng: gọi lần lượt lúc người dùng đang xem
+ * bản đồ (mỗi nhịp một việc) để khi mở chùa không phải tính nữa. `lite` = máy dùng mức đồ hoạ thấp.
+ */
+export function warmSculptJobs(lite: boolean, theravada: boolean): (() => void)[] {
+  return [
+    () => buddhaBody(theravada ? 'earth' : 'dhyana', theravada, lite),
+    () => sculptedHead(!lite),
+    () => standingBody('guanyin', lite),
+    () => standingBody('ksitigarbha', lite),
+  ];
 }

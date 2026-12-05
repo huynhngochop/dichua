@@ -6,7 +6,7 @@ import { errText, toast, useBalance } from '../state';
 import { C } from '../theme';
 import { Balance, Btn, Chip, ChipRow, Header, k } from '../ui/kit';
 
-const CATS: ItemCategory[] = ['flower', 'fruit', 'lamp', 'outfit', 'beads', 'bracelet'];
+const CATS: ItemCategory[] = ['flower', 'fruit', 'lamp', 'votive', 'outfit', 'beads', 'bracelet'];
 export const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 /** Tab Cửa hàng: lễ vật (dùng 1 lần ở chùa), trang phục và chuỗi hạt (mặc/đeo lâu dài). */

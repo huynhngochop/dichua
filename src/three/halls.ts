@@ -204,9 +204,11 @@ function furnish(
   const depth = o.frontZ - o.backZ;
   return {
     sideAltars,
+    // Toàn điện: đứng hẳn vào trong (khoảng 3/4 lòng điện), cao ngang xà, nhìn về bàn thờ ⇒
+    // bàn Phật, hai bàn thờ phụ, hàng cột và bồ đoàn lấp kín khung hình (không thấy tường / nền trống)
     overview: {
-      pos: new THREE.Vector3(0, o.y0 + Math.min(o.H * 0.82, o.H - 0.5), o.frontZ - 0.5),
-      target: new THREE.Vector3(0, o.y0 + 1.1, o.backZ + depth * 0.38),
+      pos: new THREE.Vector3(0, o.y0 + Math.min(3.4, o.H * 0.72), o.backZ + depth * 0.8),
+      target: new THREE.Vector3(0, o.y0 + 1.5, az + 0.6),
     },
     interior,
     burner,

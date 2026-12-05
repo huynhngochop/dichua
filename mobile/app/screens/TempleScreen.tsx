@@ -5,7 +5,7 @@ import { createTempleScene, HALL_VIEWS, type ChorePhase, type PlayerAct, type Te
 import { getAvatar, getInventory, donate, useItem, type Inventory } from '../../../src/lib/shop';
 import { addPrayer, getPrayers, joinTemple, offer, recordVisit, type LiveRoom } from '../../../src/lib/api';
 import { markDone, stamp } from '../../../src/lib/progress';
-import { CATALOG, type CatalogItem } from '../../../src/data/catalog';
+import { CATALOG, type CatalogItem, type ItemCategory } from '../../../src/data/catalog';
 import type { OfferingKind, Prayer, Sect, Temple } from '../../../src/types';
 import { ExpoEngine, mobileQuality } from '../gl/ExpoEngine';
 import { sfx, startDrone, stopDrone, warmSounds } from '../audio/sound';
@@ -17,21 +17,33 @@ import { Balance, Btn, Sheet, k } from '../ui/kit';
 import { MeditatePanel } from '../ui/MeditatePanel';
 import { hex, ShopScreen } from './ShopScreen';
 import { ChantPanel } from '../ui/ChantPanel';
+import { StatueIcon } from '../ui/StatueIcon';
 
 type Zone = 'hall' | 'yard';
 type SpaceId = ViewName | 'walk';
-/** Cột trái: chọn không gian / góc nhìn. */
-const SPACES: { id: SpaceId; icon: string; label: string }[] = [
+/**
+ * Cột trái theo nơi nhân vật đang đứng (không lặp nút với cột phải):
+ * - ngoài sân: cổng, sân, toàn cảnh, vào chánh điện
+ * - trong điện: toàn điện, bàn Phật, Quan Âm, Địa Tạng, ra sân
+ */
+type Icon = string | 'buddha' | 'guanyin' | 'ksitigarbha';
+const YARD_SPACES: { id: SpaceId; icon: Icon; label: string }[] = [
   { id: 'gate', icon: '⛩️', label: 'Cổng' },
   { id: 'court', icon: '🌳', label: 'Sân chùa' },
   { id: 'garden', icon: '🗺️', label: 'Toàn cảnh' },
   { id: 'hall', icon: '🏯', label: 'Chánh điện' },
-  { id: 'inside', icon: '🛕', label: 'Bàn thờ' },
-  { id: 'guanyin', icon: '🏺', label: 'Quan Âm' },
-  { id: 'ksitigarbha', icon: '📿', label: 'Địa Tạng' },
+  { id: 'walk', icon: '🚶', label: 'Đi bộ' },
+];
+const HALL_SPACES: { id: SpaceId; icon: Icon; label: string }[] = [
+  { id: 'hall', icon: '🏯', label: 'Toàn điện' },
+  { id: 'inside', icon: 'buddha', label: 'Bàn Phật' },
+  { id: 'guanyin', icon: 'guanyin', label: 'Quan Âm' },
+  { id: 'ksitigarbha', icon: 'ksitigarbha', label: 'Địa Tạng' },
+  { id: 'court', icon: '🌳', label: 'Ra sân' },
   { id: 'walk', icon: '🚶', label: 'Đi bộ' },
 ];
 const OFFER_TEXT: Record<OfferingKind, string> = {
+  votive: 'hoá vàng',
   incense: 'thắp hương',
   flower: 'dâng hoa',
   fruit: 'dâng mâm quả',
@@ -61,15 +73,15 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   const [available, setAvailable] = useState<string[]>(['gate', 'court', 'garden', 'hall', 'inside']);
   const [bells, setBells] = useState({ yard: false, hall: false });
   const [standing, setStanding] = useState(true);
-  const [sheet, setSheet] = useState<'offer' | 'donate' | 'prayer' | null>(null);
+  const [sheet, setSheet] = useState<'offer' | 'donate' | 'prayer' | 'votive' | null>(null);
   const [chanting, setChanting] = useState(false);
   const [meditate, setMeditate] = useState(false);
   const [inv, setInv] = useState<Inventory>({});
   const [holding, setHolding] = useState<CatalogItem | null>(null);
   const [targets, setTargets] = useState<ReturnType<TempleScene['altarTargets']>>(null);
-  const [shop, setShop] = useState(false);
+  const [shop, setShop] = useState<ItemCategory | null>(null);
   const closeShop = () => {
-    setShop(false);
+    setShop(null);
     void getInventory().then(setInv).catch(() => {});
   };
   const [busy, setBusy] = useState(false);
@@ -97,7 +109,9 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     engineRef.current = engine;
     const avatar = await getAvatar();
     if (engineRef.current !== engine) return; // đã rời màn trong lúc chờ
+    const t0 = Date.now();
     const scene = createTempleScene(engine, { slug: temple.slug, name: temple.name, size: temple.size, style: sect.style, style_overrides: temple.style_overrides }, 'gate', { player: avatar });
+    console.warn(`[dichua] dựng chùa ${temple.slug}: ${Date.now() - t0} ms`);
     sceneRef.current = scene;
     engine.start();
     setAvailable(scene.available);
@@ -341,6 +355,24 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     return () => clearInterval(id);
   }, [holding, busy]);
 
+  // Hoá vàng: dùng 1 vàng mã / sớ trong túi ⇒ nhân vật tới lò, vái, bỏ vào lò (lửa bùng)
+  const burn = async (it: CatalogItem) => {
+    const sc = sceneRef.current;
+    if (!sc) return;
+    setBusy(true);
+    try {
+      const left = await useItem(it.id, temple.id);
+      setInv((v) => ({ ...v, [it.id]: left }));
+      setSheet(null);
+      await sc.burnVotive();
+      toast(`Đã hoá ${it.name.toLowerCase()}`);
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const give = async (amount: number) => {
     setBusy(true);
     try {
@@ -395,13 +427,14 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     { icon: '✍️', label: 'Lời nguyện', run: () => setSheet('prayer') },
   ];
   const yardActions: { icon: string; label: string; run: () => void }[] = [
-    { icon: '🏯', label: 'Vào chánh điện', run: () => void go('hall') },
     ...(bells.yard ? [{ icon: '🔔', label: 'Thỉnh chuông', run: () => void ringBell() }] : []),
+    ...(sceneRef.current?.hasFurnace ? [{ icon: '🔥', label: 'Hoá vàng', run: () => setSheet('votive') }] : []),
     { icon: '🧹', label: 'Công quả', run: () => { setMeditate(false); setChore((v) => ({ ...v, open: true })); void go('walk'); } },
     { icon: '✍️', label: 'Lời nguyện', run: () => setSheet('prayer') },
   ];
   const actions = zone === 'hall' ? hallActions : yardActions;
-  const offerables = CATALOG.filter((i) => i.consumable && (inv[i.id] ?? 0) > 0);
+  const offerables = CATALOG.filter((i) => i.consumable && i.category !== 'votive' && (inv[i.id] ?? 0) > 0);
+  const votives = CATALOG.filter((i) => i.category === 'votive' && (inv[i.id] ?? 0) > 0);
   const colTop = insets.top + 76; // cách thanh trên cùng một khoảng, không dính
   const panel = meditate || chore.open || chanting;
 
@@ -440,9 +473,13 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         {!panel && (<>
         {/* Cột trái: không gian */}
         <ScrollView style={[s.col, { left: 6, top: colTop }]} contentContainerStyle={s.colIn} showsVerticalScrollIndicator={false}>
-          {SPACES.filter((v) => v.id === 'walk' || available.includes(v.id)).map((v) => (
+          {(zone === 'hall' ? HALL_SPACES : YARD_SPACES).filter((v) => v.id === 'walk' || available.includes(v.id)).map((v) => (
             <Pressable key={v.id} onPress={() => void go(v.id)} disabled={!ready} style={[s.item, view === v.id && s.itemOn]} accessibilityRole="button" accessibilityState={{ selected: view === v.id }} accessibilityLabel={v.label}>
-              <Text style={s.icon}>{v.icon}</Text>
+              {v.icon === 'buddha' || v.icon === 'guanyin' || v.icon === 'ksitigarbha' ? (
+                <StatueIcon kind={v.icon} color={view === v.id ? '#17110d' : '#e8bd62'} />
+              ) : (
+                <Text style={s.icon}>{v.icon}</Text>
+              )}
               <Text style={[s.itemT, view === v.id && { color: '#17110d' }]} numberOfLines={2}>{v.label}</Text>
             </Pressable>
           ))}
@@ -540,10 +577,10 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       <AdBanner bottomInset={insets.bottom} />
 
       {/* Cửa hàng dạng popup ngay trong chùa: mua xong bấm "Xong, quay lại" là về chọn lễ vật */}
-      <Modal visible={shop} animationType="slide" onRequestClose={() => closeShop()} statusBarTranslucent>
+      <Modal visible={!!shop} animationType="slide" onRequestClose={() => closeShop()} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: C.bg }}>
           <View style={{ flex: 1 }}>
-            <ShopScreen top={insets.top} initial="flower" onClose={() => closeShop()} />
+            <ShopScreen top={insets.top} initial={shop ?? 'flower'} onClose={() => closeShop()} />
           </View>
           <AdBanner bottomInset={insets.bottom} />
         </View>
@@ -559,11 +596,32 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
                 <Text style={s.qty}>{`× ${inv[it.id]}`}</Text>
               </Pressable>
             ))}
+            <Btn label="Mua thêm lễ vật" kind="ghost" onPress={() => setShop('flower')} />
           </ScrollView>
         ) : (
           <View style={{ gap: 10 }}>
             <Text style={k.body}>Túi đồ chưa có hoa, quả hay đèn.</Text>
-            <Btn label="Mua lễ vật" onPress={() => setShop(true)} />
+            <Btn label="Mua lễ vật" onPress={() => setShop('flower')} />
+          </View>
+        )}
+      </Sheet>
+
+      <Sheet open={sheet === 'votive'} onClose={() => setSheet(null)} title="Lò hoá vàng" bottom={insets.bottom}>
+        {votives.length ? (
+          <View style={{ gap: 8 }}>
+            {votives.map((it) => (
+              <Pressable key={it.id} onPress={() => void burn(it)} disabled={busy} style={s.row} accessibilityRole="button" accessibilityLabel={`Hoá ${it.name}, còn ${inv[it.id]}`}>
+                <View style={[s.dot, { backgroundColor: hex(it.color) }]} />
+                <Text style={[k.body, { flex: 1 }]}>{it.name}</Text>
+                <Text style={s.qty}>{`× ${inv[it.id]}`}</Text>
+              </Pressable>
+            ))}
+            <Btn label="Mua thêm vàng mã, sớ" kind="ghost" onPress={() => setShop('votive')} />
+          </View>
+        ) : (
+          <View style={{ gap: 10 }}>
+            <Text style={k.body}>Túi đồ chưa có vàng mã hay sớ.</Text>
+            <Btn label="Mua vàng mã, sớ" onPress={() => setShop('votive')} />
           </View>
         )}
       </Sheet>

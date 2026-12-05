@@ -8,6 +8,7 @@ import {
 } from './props';
 import type { HallInfo } from './halls';
 import { addBonsai, addFlowerBeds, addRockery, type Bed } from './landscape';
+import { addOutdoorBuddha, addPaperFurnace, type PaperFurnace } from './yardFeatures';
 
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 const inside = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
@@ -19,6 +20,8 @@ export interface GardenInfo {
   groundR: number;
   bell?: Bell;
   courtMidZ: number;
+  /** Lò hoá vàng (null nếu sân không còn chỗ). */
+  furnace: PaperFurnace | null;
   courtW: number;
   /** Sân lát (world) — nơi lá rụng và làm công quả quét sân. */
   yard: Rect;
@@ -150,10 +153,15 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   nav?.spot({ kind: 'gate', x: 0, z: gateZ + 7, yaw: Math.PI });
   nav?.spot({ kind: 'view', x: 0, z: hall.front + 1.6, yaw: Math.PI });
 
-  // Đèn dọc lối đi
+  // Tượng Phật lộ thiên giữa sân (lối đi vòng quanh bệ)
+  const plazaR = addOutdoorBuddha(parent, ctx, 0, courtMidZ, 2.8 + size * 0.8);
+  occ.push({ x: 0, z: courtMidZ, r: plazaR + 0.4 });
+
+  // Đèn dọc lối đi (chừa quảng trường tượng)
   const lamps = Math.floor(court / 5);
   for (let i = 0; i < lamps; i++) {
     const lz = hall.front + 3 + i * 5;
+    if (Math.abs(lz - courtMidZ) < plazaR + 1) continue;
     for (const s of [-1, 1]) {
       occ.push({ x: s * 2.6, z: lz, r: 0.5 });
       if (style.lanterns === 'stone') {
@@ -306,6 +314,15 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
       break;
     }
   }
+  // Lò hoá vàng: góc sân gần cổng, miệng lò quay vào sân
+  let furnace: PaperFurnace | null = null;
+  for (const [fx, fz, ry] of [[-(courtW / 2 - 2), gateZ - 3.2, Math.PI / 2], [courtW / 2 - 2, gateZ - 6.5, -Math.PI / 2], [-(courtW / 2 - 2), hall.front + 5, Math.PI / 2]] as const) {
+    if (free(fx, fz, 1.4) && free(fx + Math.sin(ry) * 1.6, fz, 0.6)) {
+      furnace = addPaperFurnace(parent, ctx, fx, fz, ry);
+      occ.push({ x: fx, z: fz, r: 1.3 }, { x: fx + Math.sin(ry) * 1.6, z: fz, r: 0.7 });
+      break;
+    }
+  }
   const beds: Bed[] = [];
   for (const sx of [-1, 1]) {
     const x = sx * (courtW / 2 - 1.1);
@@ -376,6 +393,6 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   parent.add(hills);
   mesh(parent, new THREE.CircleGeometry(groundR + 120, 24), kit.std(P.ground, { rough: 1 }), 0, -0.05, 0, { rx: -Math.PI / 2, shadow: false });
 
-  return { navBounds, gateZ, groundR, bell, courtMidZ, courtW, yard, bin };
+  return { navBounds, gateZ, groundR, bell, courtMidZ, courtW, yard, bin, furnace };
 }
 

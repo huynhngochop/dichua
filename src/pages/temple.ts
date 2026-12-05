@@ -15,6 +15,7 @@ import { createStage, nextFrame } from './stage';
 import type { ViewName } from '../three/templeScene';
 
 const OFFER_TEXT: Record<OfferingKind, string> = {
+  votive: 'hoá vàng',
   incense: 'thắp một nén hương',
   flower: 'dâng hoa',
   fruit: 'dâng quả',

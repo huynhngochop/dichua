@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState, BackHandler, View } from 'react-native';
+import { AppState, BackHandler, InteractionManager, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { setSurfaceFactory } from '../src/three/surface';
@@ -12,7 +12,7 @@ import { isDemo } from '../src/lib/supabase';
 import type { Sect, Temple } from '../src/types';
 import { skiaSurfaceFactory } from './app/gl/skiaSurface';
 import { flushStorage } from './app/lib/storage';
-import { ensureDefaultOutfit, getLastTemple, getProfile, toast, useDoneToday } from './app/state';
+import { ensureDefaultOutfit, getLastTemple, getProfile, highGfx, toast, useDoneToday } from './app/state';
 import { C } from './app/theme';
 import { AdBanner } from './app/ui/AdBanner';
 import { ToastHost } from './app/ui/kit';
@@ -26,9 +26,13 @@ import { TempleScreen } from './app/screens/TempleScreen';
 import { ChantScreen } from './app/screens/ChantScreen';
 import { MeditateScreen } from './app/screens/MeditateScreen';
 import { SourcesScreen } from './app/screens/SourcesScreen';
+import { sculptStore } from './app/gl/sculptStore';
+import { setSculptStore, warmSculptJobs } from '../src/three/sculpt';
 
 // Texture dựng bằng code (ngói, gỗ, hoành phi) vẽ bằng Skia thay cho <canvas> của web.
 setSurfaceFactory(skiaSurfaceFactory);
+// Khối tượng điêu khắc lưu ra file: chỉ tính một lần, các lần mở chùa sau đọc lại
+setSculptStore(sculptStore);
 
 type Overlay =
   | { kind: 'temple'; temple: Temple; sect: Sect }
@@ -65,6 +69,24 @@ function Root() {
   const [walletTick, setWalletTick] = useState(0);
   useEffect(() => onBalance(() => setWalletTick((n) => n + 1)), []);
   const sect = profile?.sect ?? 'bac-tong';
+  // Đang xem bản đồ (chưa vào chùa) ⇒ tính sẵn tượng từng khối một, cách nhau một nhịp, để mở chùa nhanh
+  useEffect(() => {
+    if (overlay || tab !== 'chua') return;
+    const jobs = warmSculptJobs(!highGfx(), sect === 'nam-tong');
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => {
+      const job = jobs.shift();
+      if (!job) return;
+      timer = setTimeout(() => {
+        InteractionManager.runAfterInteractions(() => {
+          job();
+          next();
+        });
+      }, 600);
+    };
+    next();
+    return () => clearTimeout(timer);
+  }, [overlay, tab, sect]);
 
   // số việc đã làm nhưng chưa nhận thưởng ⇒ số trên tab Nhiệm vụ
   useEffect(() => {
