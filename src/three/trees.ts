@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BuildCtx } from './ctx';
 import type { TreeKind } from './styles';
+import type { LeafShape } from './kit';
 
 /**
  * Cây dựng thủ tục gần với cây thật: thân + cành phân nhánh (gộp 1 hình học), tán là các "thẻ lá"
@@ -20,7 +21,9 @@ export interface TreeSpot {
 interface Template {
   wood: THREE.BufferGeometry;
   leaves: THREE.BufferGeometry;
-  leafShape: 'broad' | 'needle' | 'bamboo' | 'palm';
+  leafShape: LeafShape;
+  /** Màu lá riêng của loài (null = màu lá theo tông). */
+  leafColor?: number;
   /** Màu gỗ (thân tre, thân cau có màu riêng). */
   woodColor: number;
   flowers?: THREE.BufferGeometry;
@@ -34,7 +37,11 @@ function rng(seed: number) {
 }
 
 /** Đoạn cành từ a tới b (bán kính ra, rb). */
-function limb(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number, seg: number): THREE.BufferGeometry {
+function limb(a0: THREE.Vector3, b0: THREE.Vector3, ra: number, rb: number, seg: number): THREE.BufferGeometry {
+  // nối dài hai đầu một chút để khớp cành liền nhau, không hở
+  const dir = b0.clone().sub(a0).normalize();
+  const a = a0.clone().addScaledVector(dir, -ra * 0.5);
+  const b = b0.clone().addScaledVector(dir, rb * 0.5);
   const len = a.distanceTo(b);
   const g = new THREE.CylinderGeometry(rb, ra, len, seg, 1, true);
   g.translate(0, len / 2, 0);
@@ -63,7 +70,7 @@ function card(p: THREE.Vector3, size: number, r: () => number, center: THREE.Vec
 const clean = (list: THREE.BufferGeometry[]) =>
   list.map((g) => {
     const n = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') n.deleteAttribute(k);
+    for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color') n.deleteAttribute(k);
     return n;
   });
 function merge(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -72,62 +79,175 @@ function merge(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out;
 }
 
-/** Cây tán rộng (bồ đề, sứ…): thân chia cành đệ quy, cụm thẻ lá ở đầu cành. */
-function broadTree(o: { seed: number; trunkH: number; trunkR: number; depth: number; spread: number; branchLen: number; cluster: number; cardSize: number; low: boolean }): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry; tips: THREE.Vector3[] } {
+/**
+ * Cây tán vòm như cây thật (bồ đề, đa, sứ): các "chùm lá" rải trên mặt vòm tán (elip), mỗi chùm có
+ * một cành chạy từ ngọn thân ra tới nó ⇒ cành nào cũng mang lá, tán dày đều; thẻ lá phủ cả lớp trong.
+ * Đa: nhiều thân quấn vào nhau, cành vươn ngang, rễ phụ thả từ cành xuống đất.
+ */
+function crownTree(o: {
+  seed: number;
+  trunks: number;
+  trunkH: number;
+  trunkR: number;
+  crown: { y: number; rx: number; ry: number };
+  clumps: number;
+  perClump: number;
+  cardSize: number;
+  low: boolean;
+  aerial?: number;
+  roots?: number;
+}): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry; tips: THREE.Vector3[] } {
   const r = rng(o.seed);
   const wood: THREE.BufferGeometry[] = [];
-  const tips: THREE.Vector3[] = [];
-  const seg = o.low ? 5 : 8;
-  const top = new THREE.Vector3(0, o.trunkH, 0);
-  wood.push(limb(new THREE.Vector3(0, 0, 0), top, o.trunkR, o.trunkR * 0.72, seg));
-  // rễ nổi quanh gốc
-  if (!o.low) for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + r();
-    wood.push(limb(new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(Math.cos(a) * o.trunkR * 2.4, 0, Math.sin(a) * o.trunkR * 2.4), o.trunkR * 0.45, o.trunkR * 0.15, 5));
+  const seg = o.low ? 5 : 9;
+  const tops: THREE.Vector3[] = [];
+  // thân (một hoặc nhiều thân quấn nhau, hơi nghiêng ra)
+  for (let k = 0; k < o.trunks; k++) {
+    const a = (k / o.trunks) * Math.PI * 2 + r();
+    const off = o.trunks > 1 ? o.trunkR * 0.55 : 0;
+    const base = new THREE.Vector3(Math.cos(a) * off, 0, Math.sin(a) * off);
+    const mid = new THREE.Vector3(Math.cos(a) * off * 0.6 + (r() - 0.5) * 0.3, o.trunkH * 0.55, Math.sin(a) * off * 0.6 + (r() - 0.5) * 0.3);
+    const top = new THREE.Vector3(Math.cos(a) * off * 1.3 + (r() - 0.5) * 0.5, o.trunkH, Math.sin(a) * off * 1.3 + (r() - 0.5) * 0.5);
+    const rr = o.trunkR / Math.sqrt(o.trunks);
+    wood.push(limb(base, mid, rr * 1.15, rr, seg), limb(mid, top, rr, rr * 0.8, seg));
+    tops.push(top);
   }
-  const grow = (from: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, d: number) => {
-    const to = from.clone().addScaledVector(dir, len);
-    wood.push(limb(from, to, rad, rad * 0.65, d > 1 ? seg : 4));
-    if (d >= o.depth) {
-      tips.push(to);
-      return;
+  // rễ nổi / rễ bạnh quanh gốc
+  const nRoots = o.low ? 0 : (o.roots ?? 5);
+  for (let i = 0; i < nRoots; i++) {
+    const a = (i / nRoots) * Math.PI * 2 + r() * 0.5;
+    const R = o.trunkR * (2 + r() * 1.2);
+    wood.push(limb(new THREE.Vector3(0, o.trunkH * 0.12, 0), new THREE.Vector3(Math.cos(a) * R, -0.05, Math.sin(a) * R), o.trunkR * 0.42, o.trunkR * 0.1, 5));
+  }
+  // chùm lá trên mặt vòm tán (nửa trên + vành), phân bố đều kiểu xoắn vàng
+  const C = new THREE.Vector3(0, o.crown.y, 0);
+  const tips: THREE.Vector3[] = [];
+  const n = o.low ? Math.ceil(o.clumps * 0.55) : o.clumps;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const yy = 1 - t * 1.35; // từ đỉnh xuống hơi dưới vành
+    const rad = Math.sqrt(Math.max(0, 1 - Math.min(1, yy * yy)));
+    const phi = i * 2.39996 + r() * 0.3;
+    const k = 0.78 + r() * 0.22;
+    tips.push(new THREE.Vector3(Math.cos(phi) * rad * o.crown.rx * k, o.crown.y + Math.max(-0.45, yy) * o.crown.ry * k, Math.sin(phi) * rad * o.crown.rx * k));
+  }
+  // cành chính (5–7) toả từ ngọn thân ra giữa tán; cành con từ đầu cành chính gần nhất tới từng chùm lá
+  const scaffold: THREE.Vector3[] = [];
+  const nS = 5 + Math.floor(r() * 3);
+  for (let i = 0; i < nS; i++) {
+    const a = (i / nS) * Math.PI * 2 + r() * 0.6;
+    const from = tops[i % tops.length];
+    const end = new THREE.Vector3(Math.cos(a) * o.crown.rx * (0.42 + r() * 0.2), o.crown.y - o.crown.ry * (0.15 + r() * 0.25), Math.sin(a) * o.crown.rx * (0.42 + r() * 0.2));
+    const mid = from.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 0.3 + r() * 0.4, 0));
+    const rb = (o.trunkR / Math.sqrt(o.trunks)) * 0.62;
+    wood.push(limb(from, mid, rb, rb * 0.75, o.low ? 5 : 7), limb(mid, end, rb * 0.75, rb * 0.5, o.low ? 4 : 6));
+    scaffold.push(end);
+  }
+  const branchPts: THREE.Vector3[] = [...scaffold];
+  for (const tip of tips) {
+    const from = scaffold.reduce((b, p) => (p.distanceToSquared(tip) < b.distanceToSquared(tip) ? p : b), scaffold[0]);
+    const bend = from.clone().lerp(tip, 0.5).add(new THREE.Vector3((r() - 0.5) * 0.4, 0.15 + r() * 0.3, (r() - 0.5) * 0.4));
+    const rb = o.trunkR * 0.16;
+    wood.push(limb(from, bend, rb, rb * 0.6, 4), limb(bend, tip, rb * 0.6, rb * 0.2, 3));
+    branchPts.push(bend);
+  }
+  // rễ phụ của cây đa: thả thẳng từ cành xuống đất
+  if (o.aerial && !o.low) {
+    for (let i = 0; i < o.aerial; i++) {
+      const p = branchPts[Math.floor(r() * branchPts.length)].clone().lerp(tips[Math.floor(r() * tips.length)], r() * 0.6);
+      if (Math.hypot(p.x, p.z) < o.trunkR * 1.6) continue;
+      const rr = 0.02 + r() * r() * 0.09;
+      const sway = new THREE.Vector3((r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3);
+      // rễ già cắm xuống đất; rễ non còn lơ lửng
+      const end = new THREE.Vector3(p.x, r() < 0.6 ? -0.05 : p.y * (0.25 + r() * 0.45), p.z).add(sway);
+      wood.push(limb(end, p, rr * 1.6, rr, 4));
     }
-    const n = d === 0 ? 4 : 3;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + r() * 1.2;
-      const nd = dir.clone().multiplyScalar(0.55).add(new THREE.Vector3(Math.cos(a), 0.35 + r() * 0.4, Math.sin(a)).multiplyScalar(o.spread)).normalize();
-      grow(to, nd, len * (0.62 + r() * 0.2), rad * 0.62, d + 1);
-    }
-  };
-  grow(top, new THREE.Vector3(0, 1, 0), o.branchLen, o.trunkR * 0.72, 0);
-  const center = tips.reduce((c, p) => c.add(p), new THREE.Vector3()).divideScalar(tips.length);
+  }
+  // thẻ lá: dày quanh từng chùm + một lớp lấp lòng tán
   const cards: THREE.BufferGeometry[] = [];
-  const per = o.low ? Math.ceil(o.cluster / 2) : o.cluster;
-  for (const t of tips)
+  const per = o.low ? Math.ceil(o.perClump * 0.6) : o.perClump;
+  for (const tip of tips)
     for (let i = 0; i < per; i++) {
-      const p = t.clone().add(new THREE.Vector3((r() - 0.5) * 1.6, (r() - 0.3) * 1.1, (r() - 0.5) * 1.6).multiplyScalar(o.cardSize));
-      cards.push(card(p, o.cardSize * (0.8 + r() * 0.5), r, center));
+      const p = tip.clone().add(new THREE.Vector3((r() - 0.5) * 1.3, (r() - 0.35) * 0.9, (r() - 0.5) * 1.3).multiplyScalar(o.cardSize));
+      cards.push(card(p, o.cardSize * (0.85 + r() * 0.5), r, C));
     }
+  const inner = o.low ? 6 : Math.round(n * 0.8);
+  for (let i = 0; i < inner; i++) {
+    const p = C.clone().add(new THREE.Vector3((r() - 0.5) * o.crown.rx * 1.1, (r() - 0.4) * o.crown.ry * 0.9, (r() - 0.5) * o.crown.rx * 1.1));
+    cards.push(card(p, o.cardSize * 1.2, r, C));
+  }
   return { wood: merge(wood), leaves: merge(cards), tips };
 }
 
-function template(kind: TreeKind, low: boolean): Template {
+/**
+ * Tô màu đỉnh cho lá (giả bóng khuất): lòng tán & phía dưới tối, ngọn & mặt ngoài sáng hơi ngả vàng
+ * ⇒ tán có khối như cây thật thay vì một màu xanh phẳng.
+ */
+function shadeLeaves(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const c = bb.getCenter(new THREE.Vector3());
+  const half = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const dx = (pos.getX(i) - c.x) / (half.x || 1);
+    const dy = (pos.getY(i) - c.y) / (half.y || 1);
+    const dz = (pos.getZ(i) - c.z) / (half.z || 1);
+    const out = Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
+    const b = Math.min(1.12, Math.max(0.38, 0.42 + 0.45 * out + 0.22 * dy));
+    col[i * 3] = b * (1 + Math.max(0, dy) * 0.08);
+    col[i * 3 + 1] = b;
+    col[i * 3 + 2] = b * 0.86;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
+export function template(kind: TreeKind, low: boolean): Template {
+  const t = templateRaw(kind, low);
+  t.leaves = shadeLeaves(t.leaves);
+  return t;
+}
+
+function templateRaw(kind: TreeKind, low: boolean): Template {
   switch (kind) {
     case 'bodhi': {
-      const t = broadTree({ seed: 11, trunkH: 3.4, trunkR: 0.55, depth: 3, spread: 0.9, branchLen: 2.2, cluster: 9, cardSize: 1.5, low });
-      return { wood: t.wood, leaves: t.leaves, leafShape: 'broad', woodColor: 0x6b5a48 };
+      // Bồ đề: thân xám bạc có rễ bạnh, tán vòm rộng, lá hình tim đuôi nhọn
+      const t = crownTree({ seed: 11, trunks: 2, trunkH: 3.6, trunkR: 0.62, crown: { y: 6.4, rx: 5.2, ry: 3.4 }, clumps: 32, perClump: 8, cardSize: 1.7, low, roots: 7 });
+      return { wood: t.wood, leaves: t.leaves, leafShape: 'heart', woodColor: 0x8c8274, leafColor: 0x4f7f34 };
+    }
+    case 'banyan': {
+      // Đa: gốc to nhiều thân quấn, tán xoè rộng thấp, rễ phụ buông xuống đất, lá nhỏ dày
+      const t = crownTree({ seed: 17, trunks: 4, trunkH: 3.0, trunkR: 1.1, crown: { y: 5.6, rx: 7.2, ry: 3.1 }, clumps: 44, perClump: 8, cardSize: 1.85, low, aerial: 28, roots: 9 });
+      return { wood: t.wood, leaves: t.leaves, leafShape: 'small', woodColor: 0x6e6152, leafColor: 0x3f6a2c };
     }
     case 'frangipani': {
-      const t = broadTree({ seed: 23, trunkH: 1.4, trunkR: 0.22, depth: 3, spread: 1.1, branchLen: 1.1, cluster: 5, cardSize: 0.9, low });
-      // hoa sứ trắng ở đầu cành
+      // Sứ (đại): thân mập chia nhánh sớm, tán thưa tròn, chùm hoa trắng nhuỵ vàng ở đầu cành
+      const t = crownTree({ seed: 23, trunks: 1, trunkH: 1.3, trunkR: 0.24, crown: { y: 2.7, rx: 2.2, ry: 1.2 }, clumps: 14, perClump: 4, cardSize: 0.95, low, roots: 0 });
       const r = rng(5);
-      const fl = low ? [] : t.tips.flatMap((p) => Array.from({ length: 3 }, () => {
-        const g = new THREE.IcosahedronGeometry(0.09, 0);
-        g.scale(1, 0.6, 1);
-        g.translate(p.x + (r() - 0.5) * 0.5, p.y + 0.25 + r() * 0.2, p.z + (r() - 0.5) * 0.5);
+      const fl = low ? [] : t.tips.flatMap((p) => Array.from({ length: 4 }, () => {
+        const g = new THREE.IcosahedronGeometry(0.085, 0);
+        g.scale(1, 0.55, 1);
+        g.translate(p.x + (r() - 0.5) * 0.55, p.y + 0.32 + r() * 0.2, p.z + (r() - 0.5) * 0.55);
         return g;
       }));
-      return { wood: t.wood, leaves: t.leaves, leafShape: 'broad', woodColor: 0x7a6a58, flowers: fl.length ? merge(fl) : undefined };
+      return { wood: t.wood, leaves: t.leaves, leafShape: 'broad', woodColor: 0x8a7a66, flowers: fl.length ? merge(fl) : undefined };
+    }
+    case 'shrub': {
+      // Cây cảnh tỉa tròn (ngâu, chuỗi ngọc…): khối lá tròn sát đất
+      const r = rng(61);
+      const wood = [limb(new THREE.Vector3(), new THREE.Vector3(0, 0.3, 0), 0.05, 0.04, 5)];
+      const cards: THREE.BufferGeometry[] = [];
+      const C = new THREE.Vector3(0, 0.55, 0);
+      const n = low ? 10 : 22;
+      for (let i = 0; i < n; i++) {
+        const yy = 1 - (i + 0.5) / n * 1.6;
+        const rad = Math.sqrt(Math.max(0, 1 - Math.min(1, yy * yy)));
+        const a = i * 2.39996;
+        cards.push(card(new THREE.Vector3(Math.cos(a) * rad * 0.5, 0.55 + Math.max(-0.6, yy) * 0.42, Math.sin(a) * rad * 0.5), 0.6, r, C, 0.2));
+      }
+      return { wood: merge(wood), leaves: merge(cards), leafShape: 'small', woodColor: 0x5a4636, leafColor: 0x4c7a34 };
     }
     case 'pine': {
       // Thông: thân thẳng, các tầng cành toả ngang hơi rủ, lá kim
@@ -250,7 +370,7 @@ export function plantTrees(parent: THREE.Object3D, ctx: BuildCtx, spots: TreeSpo
     const t = template(kind, low);
     const parts: [THREE.BufferGeometry, THREE.Material, boolean][] = [
       [t.wood, kit.std(t.woodColor, { rough: 0.95, map: low ? undefined : 'wood' }), false],
-      [t.leaves, kit.foliage(kind === 'bamboo' ? 0x9cbf5a : kind === 'palm' ? 0x7ea04a : P.foliage, t.leafShape), true],
+      [t.leaves, kit.foliage(t.leafColor ?? (kind === 'bamboo' ? 0x9cbf5a : kind === 'palm' ? 0x7ea04a : P.foliage), t.leafShape), true],
     ];
     if (t.flowers) parts.push([t.flowers, kit.std(0xfff4e6, { rough: 0.7, emissive: 0x332200, emissiveIntensity: 0.15 }), false]);
     for (const [geo, mat, tinted] of parts) {

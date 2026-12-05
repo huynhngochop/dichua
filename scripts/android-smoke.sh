@@ -82,10 +82,10 @@ if alive; then
   audio_check "sau khi thỉnh chuông"
 
   step "Mở Lễ vật" "tap_ui '[|]Lễ vật$' 40" 3
-  step "Chọn bó hoa sen" "tap_ui 'Bó hoa sen'" 3
-  shot 08-chon-cho-dat
-  step "Đặt bên trái ngoài" "tap_ui '^Bên trái ngoài'" 4
-  shot 09-cam-hoa-tren-tay
+  step "Cầm bó hoa sen lên tay" "tap_ui 'Bó hoa sen'" 3
+  shot 08-cam-hoa-tren-tay
+  step "Tới sát bàn thờ: chạm ô tròn bên trái ngoài" "tap_ui '[|]Đặt ở Bên trái ngoài' 60" 4
+  shot 09-dang-dat
   sleep 18
   shot 10-hoa-tren-ban-tho
 
@@ -97,6 +97,17 @@ if alive; then
   step "Xong, quay lại" "tap_ui '^Xong, quay lại'" 3
   shot 10c-quay-lai-le-vat
   adb shell input keyevent 4; sleep 2
+
+  # tụng kinh: popup nửa màn hình dưới → chọn bài → tự gõ chuông mõ → ‹ về chọn bài → đóng
+  step "Tụng kinh" "tap_ui '[|]Tụng kinh$' 40" 3
+  step "Chọn bài kinh" "tap_ui '[|]Tụng [^t]' 10" 4
+  shot 10d-dang-tung
+  step "Tự gõ" "tap_ui '^Tự gõ'" 1
+  step "Gõ mõ" "tap_ui '[|]Gõ (mõ|trống pháp)$'" 1
+  step "Gõ chuông" "tap_ui '[|]Thỉnh chuông$'" 1
+  shot 10e-tu-go
+  step "Về chọn bài" "tap_ui '[|]Về chọn bài kinh$'" 2
+  step "Đóng tụng kinh" "tap_ui '[|]Đóng tụng kinh$'" 3
 
   step "Ngồi thiền" "tap_ui '[|]Ngồi thiền$' 40" 6
   shot 11-ngoi-thien

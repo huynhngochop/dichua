@@ -160,7 +160,7 @@ export function MapScreen({ sectStyle, onOpen, onChant, onMeditate, top }: {
                       style={[s.pinBox, { left: p.x - 56, top: p.y - d / 2 }]}
                       hitSlop={6}
                       accessibilityRole="button"
-                      accessibilityLabel={`${t.name}, ${r.sect.name}${stamps.has(t.id) ? ', đã viếng' : ''}${isLast ? ', viếng lần trước' : ''}`}
+                      accessibilityLabel={`${t.name}, ${r.sect.name}${stamps.has(t.id) ? ', đã thăm' : ''}${isLast ? ', thăm lần trước' : ''}`}
                     >
                       <View style={[s.pin, { width: d, height: d, borderRadius: d / 2, borderColor: on || isLast ? C.gold : '#00000055' }, on && s.pinOn]}>
                         <Text style={{ fontSize: d * 0.5 }}>{ICON[r.sect.style] ?? '🏯'}</Text>
@@ -183,7 +183,7 @@ export function MapScreen({ sectStyle, onOpen, onChant, onMeditate, top }: {
                 <Text style={s.cardT} numberOfLines={1}>{picked.t.name}</Text>
                 <Text style={k.muted} numberOfLines={1}>{`${picked.r.sect.name} · ${SIZE_LABEL[picked.t.size]} · ${picked.t.province}`}</Text>
               </View>
-              {stamps.has(picked.t.id) ? <Text style={s.stamp}>Đã viếng</Text> : null}
+              {stamps.has(picked.t.id) ? <Text style={s.stamp}>Đã thăm</Text> : null}
               <Pressable onPress={() => setSel(null)} style={s.x} accessibilityRole="button" accessibilityLabel="Đóng thẻ chùa">
                 <Text style={{ color: C.ink, fontSize: 20 }}>×</Text>
               </Pressable>

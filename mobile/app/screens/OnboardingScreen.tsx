@@ -75,7 +75,7 @@ export function OnboardingScreen({ onDone, insets, loginOnly }: { onDone: () => 
       <ScrollView contentContainerStyle={[s.wrap, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <Text style={s.lotus} accessibilityElementsHidden>❀</Text>
         <Text style={s.h}>Đi Chùa</Text>
-        <Text style={s.p}>Viếng chùa 3D, thắp hương, tụng kinh, ngồi thiền và làm công quả mỗi ngày.</Text>
+        <Text style={s.p}>Thăm chùa 3D, thắp hương, tụng kinh, ngồi thiền và làm công quả mỗi ngày.</Text>
         {step === -1 && (
           <View style={s.box}>
             <Text style={s.q}>{sent ? 'Nhập mã trong email' : 'Đăng nhập bằng email'}</Text>

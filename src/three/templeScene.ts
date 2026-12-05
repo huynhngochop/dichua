@@ -19,6 +19,12 @@ import { ALTAR_SLOTS, buildOffering, flickerFlames, type OfferingKind } from './
 
 export type ViewName = 'gate' | 'court' | 'garden' | 'hall' | 'inside' | 'guanyin' | 'ksitigarbha';
 /** Góc nhìn trong chánh điện: camera đứng yên, không xoay. */
+export interface OfferItem {
+  id: string;
+  kind: OfferingKind;
+  color: number;
+}
+
 export const HALL_VIEWS: readonly ViewName[] = ['hall', 'inside', 'guanyin', 'ksitigarbha'];
 /** Việc người chơi làm sau khi đi tới đúng chỗ. */
 export type PlayerAct = 'offer' | 'donate' | 'kneel' | 'sit' | 'bow';
@@ -79,6 +85,10 @@ export interface TempleScene {
   tapScreen(nx: number, ny: number): 'sit' | 'walk' | 'taken' | null;
   /** Nhân vật đang trong chánh điện hay ngoài sân (để hiện đúng bộ nút). */
   zone(): 'hall' | 'yard';
+  /** Nhân vật đi vào trong chánh điện (đứng giữa lối, nhìn về bàn thờ); đã ở trong thì thôi. */
+  enterHall(): Promise<boolean>;
+  /** Nhân vật ra sân (giữa sân trước chánh điện); đã ở ngoài thì thôi. */
+  leaveHall(): Promise<boolean>;
   /** Có chuông để thỉnh ngoài sân (lầu chuông) / trong chánh điện. */
   readonly bells: { yard: boolean; hall: boolean };
   /** Đi tới quả chuông gần nhất của không gian đó rồi thỉnh; true khi đã thỉnh. */
@@ -86,7 +96,18 @@ export interface TempleScene {
   /** Các ô đặt lễ vật trên bàn lễ và ô nào đã có đồ. */
   altarSlots(): { id: string; label: string; taken: boolean }[];
   /** Cầm lễ vật trên tay đi tới bàn lễ, nâng lên rồi đặt vào ô đã chọn. */
-  offerItem(item: { id: string; kind: OfferingKind; color: number }, slotId: string): Promise<boolean>;
+  offerItem(item: OfferItem, slotId: string): Promise<boolean>;
+  /** Cầm lễ vật trên tay (null = cất đi) rồi tự đi tới trước bàn lễ; true khi đã tới. */
+  holdItem(item: OfferItem | null): Promise<boolean>;
+  /** Lễ vật đang cầm trên tay. */
+  heldItem(): OfferItem | null;
+  /**
+   * Đang cầm lễ vật và đứng sát bàn lễ ⇒ toạ độ màn hình (NDC) của các ô tròn đặt được trên bàn;
+   * ngược lại null. Giao diện vẽ ô tròn tại đó để chạm chọn.
+   */
+  altarTargets(): { id: string; label: string; taken: boolean; nx: number; ny: number }[] | null;
+  /** Nâng lễ vật đang cầm ngang trán rồi đặt vào ô; trả về lễ vật đã đặt. */
+  placeHeld(slotId: string): Promise<OfferItem | null>;
   chores: Chores;
   dispose(): void;
   stats: { before: number; after: number };
@@ -361,6 +382,25 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   hall.interior.add(offerRoot);
   const slotObjs = new Map<string, THREE.Group>();
   let held: THREE.Group | null = null;
+  let heldInfo: OfferItem | null = null;
+  const takeInHand = (item: OfferItem | null) => {
+    held?.removeFromParent();
+    held = null;
+    heldInfo = item;
+    if (player) player.carry = item ? 'item' : undefined;
+    if (!item) return;
+    held = buildOffering(kit, item.id, item.kind, item.color);
+    held.scale.setScalar(0.75);
+    engine.scene.add(held);
+  };
+  /** Chỗ đứng trước bàn lễ (spot "offer" gần giữa nhất). */
+  const altarStand = () => spots.filter((s) => s.kind === 'offer').sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0];
+  const nearAltar = () => {
+    if (!player || !heldInfo) return false;
+    const off = hall.offering;
+    return Math.hypot(player.x - off.x, player.z - off.z) < 2.8 && player.z > off.z;
+  };
+  const slotWorld = new THREE.Vector3();
   function place(item: { id: string; kind: OfferingKind; color: number }, slotId?: string): void {
     const sl = ALTAR_SLOTS.find((x) => x.id === slotId) ?? ALTAR_SLOTS.find((x) => !slotObjs.has(x.id)) ?? ALTAR_SLOTS[0];
     slotObjs.get(sl.id)?.removeFromParent();
@@ -707,11 +747,17 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       if (ok && !following) void api.follow();
       return ok ? 'walk' : null;
     },
-    zone: () => {
-      if (!player) return 'yard';
-      const inX = Math.abs(player.x) < hall.width / 2 - 0.5;
-      const inZ = player.z < hall.front - 2 && player.z > hallZ - hall.depth / 2;
-      return inX && inZ ? 'hall' : 'yard';
+    zone: () => (player && inHall(player.x, player.z) ? 'hall' : 'yard'),
+    enterHall: async () => {
+      if (!player) return false;
+      if (inHall(player.x, player.z)) return true;
+      const ok = await walkTo(0, hall.front - 3.5, Math.PI);
+      return ok && inHall(player.x, player.z);
+    },
+    leaveHall: async () => {
+      if (!player) return false;
+      if (!inHall(player.x, player.z)) return true;
+      return walkTo(0, hall.front + 3, Math.PI);
     },
     bells: { yard: !!garden.bell, hall: !!hall.bell },
     ringBellAt: async (where) => {
@@ -731,18 +777,41 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       return true;
     },
     altarSlots: () => ALTAR_SLOTS.map((x) => ({ id: x.id, label: x.label, taken: slotObjs.has(x.id) })),
+    heldItem: () => heldInfo,
+    holdItem: async (item) => {
+      if (!player) return false;
+      takeInHand(item);
+      if (!item) return true;
+      if (!(await api.enterHall())) return false;
+      const st = altarStand();
+      if (!st) return false;
+      const ok = await walkTo(st.x, st.z + 0.35, st.yaw);
+      if (!following) void api.follow();
+      return ok;
+    },
+    altarTargets: () => {
+      if (!nearAltar()) return null;
+      const cam = engine.camera;
+      return ALTAR_SLOTS.map((sl) => {
+        slotWorld.copy(local(sl.x, 0.04, sl.z));
+        hall.interior.localToWorld(slotWorld).project(cam);
+        return { id: sl.id, label: sl.label, taken: slotObjs.has(sl.id), nx: slotWorld.x, ny: slotWorld.y };
+      }).filter((t) => Math.abs(t.nx) < 1 && Math.abs(t.ny) < 1);
+    },
+    placeHeld: async (slotId) => {
+      const item = heldInfo;
+      if (!player || !item) return null;
+      const ok = await api.perform('offer', { hold: 3 });
+      if (!ok) return null;
+      await wait(1300); // nâng lễ vật ngang trán rồi mới đặt
+      takeInHand(null);
+      place(item, slotId);
+      return item;
+    },
     offerItem: async (item, slotId) => {
       if (!player) return false;
-      held?.removeFromParent();
-      held = buildOffering(kit, item.id, item.kind, item.color);
-      held.scale.setScalar(0.75);
-      engine.scene.add(held);
-      player.carry = 'item';
-      const drop = () => {
-        held?.removeFromParent();
-        held = null;
-        if (player) player.carry = undefined;
-      };
+      takeInHand(item);
+      const drop = () => takeInHand(null);
       const ok = await api.perform('offer', { hold: 3 });
       if (!ok) {
         drop();

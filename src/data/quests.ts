@@ -14,7 +14,7 @@ export interface Quest {
 }
 
 export const QUESTS: Quest[] = [
-  { id: 'visit', name: 'Viếng một ngôi chùa', hint: 'Mở cổng bất kỳ ngôi chùa nào.', reward: 20, verified: true },
+  { id: 'visit', name: 'Thăm một ngôi chùa', hint: 'Mở cổng bất kỳ ngôi chùa nào.', reward: 20, verified: true },
   { id: 'incense', name: 'Thắp nén hương', hint: 'Dâng hương ở bàn thờ chính.', reward: 15, verified: true },
   { id: 'offer', name: 'Dâng hoa, quả hoặc đèn', hint: 'Dâng một lễ vật trong túi đồ.', reward: 20, verified: true },
   { id: 'donate', name: 'Gieo phước sương', hint: 'Bỏ điểm Liên Hoa vào thùng phước sương.', reward: 15, verified: true },

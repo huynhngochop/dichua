@@ -20,6 +20,8 @@ export interface MatOpts {
   flat?: boolean;
 }
 
+export type LeafShape = 'broad' | 'needle' | 'bamboo' | 'palm' | 'heart' | 'small';
+
 export class Kit {
   /**
    * Không có bản đồ phản chiếu môi trường (GPU điện thoại không render được texture số thực):
@@ -111,11 +113,12 @@ export class Kit {
    * Vật liệu tán lá: thẻ có hình nhiều chiếc lá (nền trong suốt, cắt bằng alphaTest), 2 mặt.
    * `shape`: lá rộng (bồ đề, sứ), lá kim (thông, tùng), lá tre, tàu dừa/cau.
    */
-  foliage(color: number, shape: 'broad' | 'needle' | 'bamboo' | 'palm'): THREE.MeshStandardMaterial {
+  /** Lá cây: texture nhiều chiếc lá (nền trong suốt); màu đỉnh (vertex color) làm tối lòng tán, sáng ngọn. */
+  foliage(color: number, shape: LeafShape): THREE.MeshStandardMaterial {
     const key = 'foliage:' + shape + color;
     let m = this.mats.get(key) as THREE.MeshStandardMaterial | undefined;
     if (m) return m;
-    m = new THREE.MeshStandardMaterial({ color, map: this.texture('leaf-' + shape), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 });
+    m = new THREE.MeshStandardMaterial({ color, map: this.texture('leaf-' + shape), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true });
     this.mats.set(key, m);
     return m;
   }
@@ -142,7 +145,7 @@ export class Kit {
   private texture(kind: string): THREE.Texture {
     let t = this.texs.get(kind);
     if (t) return t;
-    const S = kind === 'dot' ? 64 : kind.startsWith('leaf-') ? 128 : 256;
+    const S = kind === 'dot' ? 64 : kind.startsWith('leaf-') ? 256 : 256;
     const surf = makeSurface(S, S);
     paint(kind, surf.ctx, S);
     t = surf.toTexture();
@@ -292,7 +295,7 @@ function paintLeaves(shape: string, g: CanvasRenderingContext2D, S: number): voi
     g.stroke();
   };
   if (shape === 'needle') {
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 340; i++) {
       const cx = S * (0.2 + rnd() * 0.6);
       const cy = S * (0.2 + rnd() * 0.6);
       const a = rnd() * Math.PI * 2;
@@ -322,12 +325,40 @@ function paintLeaves(shape: string, g: CanvasRenderingContext2D, S: number): voi
     }
     return;
   }
-  const n = shape === 'bamboo' ? 26 : 34;
+  // Cụm lá tròn đầy (dày ở giữa, thưa dần ra mép) ⇒ mỗi thẻ là một chùm lá, nhìn xa liền thành tán
+  const heart = (cx: number, cy: number, len: number, a: number, shade: number) => {
+    // lá bồ đề: hình tim, đuôi lá dài nhọn
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const P = (u: number, v: number): [number, number] => [cx + u * c - v * s, cy + u * s + v * c];
+    const v = Math.round(140 + shade * 115);
+    g.fillStyle = `rgba(${v},${v},${v},1)`;
+    g.beginPath();
+    g.moveTo(...P(0, 0));
+    g.bezierCurveTo(...P(-len * 0.1, -len * 0.42), ...P(len * 0.45, -len * 0.5), ...P(len * 0.72, -len * 0.08));
+    g.lineTo(...P(len * 1.15, 0));
+    g.lineTo(...P(len * 0.72, len * 0.08));
+    g.bezierCurveTo(...P(len * 0.45, len * 0.5), ...P(-len * 0.1, len * 0.42), ...P(0, 0));
+    g.fill();
+    const d = Math.round(v * 0.78);
+    g.strokeStyle = `rgba(${d},${d},${d},1)`;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(...P(0.02 * len, 0));
+    g.lineTo(...P(len * 1.05, 0));
+    g.stroke();
+  };
+  const n = shape === 'bamboo' ? 40 : shape === 'small' ? 150 : shape === 'heart' ? 70 : 95;
   for (let i = 0; i < n; i++) {
-    const cx = S * (0.15 + rnd() * 0.7);
-    const cy = S * (0.15 + rnd() * 0.7);
-    const len = shape === 'bamboo' ? S * (0.22 + rnd() * 0.12) : S * (0.16 + rnd() * 0.08);
-    const wid = shape === 'bamboo' ? len * 0.12 : len * 0.32;
-    leaf(cx, cy, len, wid, rnd() * Math.PI * 2, rnd());
+    const rr = Math.sqrt(rnd()) * 0.42;
+    const aa = rnd() * Math.PI * 2;
+    const cx = S * (0.5 + Math.cos(aa) * rr);
+    const cy = S * (0.5 + Math.sin(aa) * rr);
+    const shade = Math.min(1, rnd() * 0.7 + (1 - rr / 0.42) * 0.3);
+    const ang = Math.atan2(cy - S / 2, cx - S / 2) + (rnd() - 0.5) * 1.6;
+    if (shape === 'heart') heart(cx, cy, S * (0.1 + rnd() * 0.04), ang, shade);
+    else if (shape === 'small') leaf(cx, cy, S * (0.05 + rnd() * 0.025), S * 0.022, ang, shade);
+    else if (shape === 'bamboo') leaf(cx, cy, S * (0.2 + rnd() * 0.1), S * 0.024, ang, shade);
+    else leaf(cx, cy, S * (0.085 + rnd() * 0.04), S * 0.034, ang, shade);
   }
 }

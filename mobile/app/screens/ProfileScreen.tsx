@@ -131,14 +131,14 @@ export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: n
           <View style={s.stamps}>
             {stamps.length ? (
               stamps.map((p) => (
-                <View key={p.templeId} style={s.stamp} accessibilityLabel={`${p.name}, viếng ${p.count} lần, lần đầu ${p.first}`}>
+                <View key={p.templeId} style={s.stamp} accessibilityLabel={`${p.name}, đã thăm ${p.count} lần, lần đầu ${p.first}`}>
                   <Text style={s.stampT} numberOfLines={2}>{p.name}</Text>
                   <Text style={s.stampD}>{p.first.split('-').reverse().join('/')}</Text>
                   <Text style={s.stampD}>{`${p.count} lần`}</Text>
                 </View>
               ))
             ) : (
-              <Text style={k.muted}>Viếng chùa để nhận dấu đầu tiên.</Text>
+              <Text style={k.muted}>Thăm một ngôi chùa để nhận dấu đầu tiên.</Text>
             )}
           </View>
         </Section>

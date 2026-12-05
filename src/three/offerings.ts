@@ -30,7 +30,7 @@ function cached(kit: Kit, key: string, make: () => THREE.BufferGeometry): THREE.
 }
 
 /** Cánh hoa cong lòng chảo, nhọn đầu (mọc theo +y, mặt lõm quay về +z). */
-function petalGeometry(len: number, width: number, cup: number, rows = 8, cols = 6): THREE.BufferGeometry {
+export function petalGeometry(len: number, width: number, cup: number, rows = 8, cols = 6): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   for (let r = 0; r <= rows; r++) {
