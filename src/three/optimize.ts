@@ -28,7 +28,9 @@ export function optimizeStatic(root: THREE.Object3D): { before: number; after: n
     let g = m.geometry.clone();
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
     if (g.index) g = toNonIndexedOnce(g); // đồng nhất: mọi hình đều non-indexed
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    // giữ màu đỉnh khi vật liệu dùng nó (bóng khuất nướng sẵn của tượng): xoá đi thì vertexColors ra màu đen
+    const keepColor = (mat as THREE.MeshStandardMaterial).vertexColors && !!g.attributes.color;
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && !(k === 'color' && keepColor)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
     const key = mat.uuid + (m.castShadow ? ':c' : ':n');

@@ -871,7 +871,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       const st = altarStand();
       if (!st) return false;
       const ok = await walkTo(st.x, st.z + 0.35, st.yaw);
-      if (ok && heldInfo) {
+      if (heldInfo && nearAltar()) {
         // nhìn cận bàn lễ từ phía trước, hơi cao ⇒ các ô đặt lễ vật trải rộng trên màn hình, dễ chạm
         const off = hall.offering;
         following = false;
