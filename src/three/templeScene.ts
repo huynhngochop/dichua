@@ -143,9 +143,20 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   const smoke = new Smoke(ctx);
   engine.scene.add(smoke.points);
 
+  // đo từng giai đoạn dựng (log trên máy để tìm chỗ chậm)
+  const T0 = Date.now();
+  let Tl = T0;
+  const phases: string[] = [];
+  const mark = (n: string) => {
+    const t = Date.now();
+    phases.push(`${n} ${t - Tl}`);
+    Tl = t;
+  };
   const hallZ = -(8 + style.size * 3);
   const hall = buildHall(root, interiorCtx, smoke, 0, hallZ);
+  mark('điện');
   const garden = buildGarden(root, ctx, hall, hallZ);
+  mark('sân');
 
   const P = style.palette;
   const radius = Math.max(garden.groundR * 0.55, 40);
@@ -155,10 +166,12 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   });
   addSky(engine.scene, P.skyTop, P.skyBottom, sunDir, P.fog, style.fogDensity);
   const stats = optimizeStatic(root);
+  mark('gộp');
 
   // ───── Người: lưới đi lại, đám đông, nhân vật ─────
   const grid = nav.build(...garden.navBounds);
   const spots: Spot[] = nav.spots;
+  mark('lưới');
   const peopleRng = createRng(t.slug + ':people:' + Date.now());
 
   // Lá rụng trên sân lát (chỉ ô đi được, không lên nền chánh điện)
@@ -198,6 +211,8 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     },
   });
   crowd.populate();
+  mark('người');
+  console.warn(`[dichua] giai đoạn (ms): ${phases.join(' · ')} · tổng ${Date.now() - T0}`);
   if (hasGlb()) {
     // model người thật: tải nền, xong thì thay bản dựng bằng code
     void createGlbPeople(engine.scene, engine.quality.shadows)

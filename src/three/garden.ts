@@ -371,7 +371,9 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
       spots.push({ kind: rowKind, x, z, s: 1, ry: i });
     }
   }
+  const tT = Date.now();
   plantTrees(parent, ctx, spots);
+  console.warn(`[dichua] cây: ${Date.now() - tT} ms (${spots.length} cây)`);
   const navBounds: [number, number, number, number] = [-(courtW / 2 + 16), yard.z0 - 8, courtW / 2 + 16, gateZ + 20];
   for (const t of spots) {
     if (t.x < navBounds[0] - 2 || t.x > navBounds[2] + 2 || t.z < navBounds[1] - 2 || t.z > navBounds[3] + 2) continue;
