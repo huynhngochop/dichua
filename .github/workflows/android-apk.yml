@@ -117,6 +117,17 @@ jobs:
           name: smoke-logs
           path: smoke/
           retention-days: 7
+      - name: Lưu ảnh màn hình vào nhánh ci-smoke (xem lại được bằng git)
+        if: always()
+        run: |
+          mkdir -p /tmp/shots && cp smoke/*.png smoke/logcat.txt /tmp/shots/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ci-smoke
+          git rm -rq --cached . && git clean -fdq -e smoke
+          cp /tmp/shots/* . 2>/dev/null || true
+          printf "Ảnh chụp bài thử trên máy ảo — %s (%s)\n" "$GITHUB_SHA" "$GITHUB_REF_NAME" > README.md
+          git add -A && git commit -qm "Bài thử máy ảo ${GITHUB_SHA::7}" && git push -fq origin ci-smoke
 
   release:
     needs: smoke
