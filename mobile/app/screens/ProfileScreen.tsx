@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { CATALOG, CATEGORY_LABEL } from '../../../src/data/catalog';
 import { DEMO_SECTS } from '../../../src/data/demo';
-import { passport } from '../../../src/lib/progress';
+import { journal, passport } from '../../../src/lib/progress';
+import { upcomingHolyDays } from '../../../src/lib/lunar';
 import { getUser, setDisplayName, signOut } from '../../../src/lib/auth';
 import { isDemo } from '../../../src/lib/supabase';
 import { getAvatar, getInventory, owned, saveAvatar, type Inventory } from '../../../src/lib/shop';
@@ -55,6 +56,9 @@ export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: n
   const beads = owned(inv, 'beads');
   const bracelets = owned(inv, 'bracelet');
   const stamps = passport();
+  const merits = journal();
+  const upcoming = upcomingHolyDays(new Date(), 45).slice(0, 6);
+  const [showAll, setShowAll] = useState(false);
   const bag = CATALOG.filter((i) => i.consumable && (inv[i.id] ?? 0) > 0);
 
   const save = async () => {
@@ -141,6 +145,37 @@ export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: n
               <Text style={k.muted}>Thăm một ngôi chùa để nhận dấu đầu tiên.</Text>
             )}
           </View>
+        </Section>
+
+        <Section title="Ngày lành sắp tới">
+          <Card style={{ marginHorizontal: 16, gap: 6 }}>
+            {upcoming.length ? (
+              upcoming.map((d) => (
+                <View key={d.date.toDateString()} style={{ flexDirection: 'row', gap: 10 }} accessibilityLabel={`${d.name}, ngày ${d.date.getDate()} tháng ${d.date.getMonth() + 1}`}>
+                  <Text style={[k.body, { width: 64, color: C.gold }]}>{`${d.date.getDate()}/${d.date.getMonth() + 1}`}</Text>
+                  <Text style={[k.body, { flex: 1 }]}>{`${d.name} (${d.lunar.day}/${d.lunar.month} âm)`}</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={k.muted}>Không có ngày lễ trong 45 ngày tới.</Text>
+            )}
+          </Card>
+        </Section>
+
+        <Section title={`Sổ công đức · ${merits.length} việc lành`}>
+          <Card style={{ marginHorizontal: 16, gap: 6 }}>
+            {merits.length ? (
+              merits.slice(0, showAll ? 300 : 12).map((m) => (
+                <View key={m.at} style={{ flexDirection: 'row', gap: 10 }}>
+                  <Text style={[k.muted, { width: 64 }]}>{new Date(m.at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}</Text>
+                  <Text style={[k.body, { flex: 1 }]}>{m.text}</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={k.muted}>Thắp hương, dâng hoa, tụng kinh, thiền… sẽ được ghi lại ở đây.</Text>
+            )}
+            {merits.length > 12 && !showAll ? <Btn label="Xem tất cả" small kind="ghost" onPress={() => setShowAll(true)} /> : null}
+          </Card>
         </Section>
 
         <Section title="Cài đặt">

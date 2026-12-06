@@ -91,6 +91,11 @@ export function MapScreen({ sectStyle, onOpen, top }: { sectStyle: string; onOpe
         top={top}
         right={<Balance value={balance} />}
       />
+      {holy ? (
+        <View style={s.holy} accessibilityRole="text">
+          <Text style={s.holyT}>{`🏮 Hôm nay ${holy} — các chùa giăng đèn lồng, mời bạn thắp hương, dâng hoa`}</Text>
+        </View>
+      ) : null}
       <View style={{ flex: 1 }} onLayout={(e) => setBoxH(e.nativeEvent.layout.height)}>
         {failed ? (
           <Text style={[k.body, { padding: 16 }]}>Không tải được bản đồ chùa. Kiểm tra mạng rồi mở lại app.</Text>
@@ -234,6 +239,8 @@ const s = StyleSheet.create({
   tick: { position: 'absolute', right: -4, top: -4, backgroundColor: '#3c8a4a', color: '#fff', fontSize: 10, fontWeight: '800', width: 16, height: 16, borderRadius: 8, textAlign: 'center', overflow: 'hidden' },
   pinT: { marginTop: 3, color: C.ink, fontSize: 11, fontWeight: '700', textAlign: 'center', textShadowColor: '#000', textShadowRadius: 3 },
   lastT: { marginTop: 2, color: '#17110d', backgroundColor: C.gold, fontSize: 10, fontWeight: '800', paddingHorizontal: 6, borderRadius: 6, overflow: 'hidden' },
+  holy: { marginHorizontal: 12, marginTop: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: '#5a1410', borderWidth: 1, borderColor: C.gold },
+  holyT: { color: '#fff1d0', fontSize: 13, fontWeight: '600' },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingVertical: 9 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.line },
   dotOn: { width: 22, backgroundColor: C.gold },

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feat/mobile-app]
-    paths: ['mobile/**', 'src/three/**', 'src/sim/**', 'src/lib/**', 'src/data/**', 'scripts/android-*', 'scripts/ui-find.py', '.github/workflows/android-apk.yml']
+    paths: ['mobile/**', 'src/three/**', 'src/sim/**', 'src/lib/**', 'src/data/**', 'scripts/android-*', 'scripts/ui-find.py', 'scripts/shot-check.py', '.github/workflows/android-apk.yml']
 
 permissions:
   contents: write # đăng APK lên trang Releases

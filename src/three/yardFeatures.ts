@@ -84,3 +84,29 @@ export function addOutdoorBuddha(parent: THREE.Object3D, ctx: BuildCtx, x: numbe
   ctx.nav?.spot({ kind: 'view', x, z: z + R + 1.6, yaw: Math.PI });
   return R + 0.75;
 }
+
+/**
+ * Ngày rằm / mùng một / lễ lớn: hai dây đèn lồng đỏ giăng dọc lối vào sân (1 InstancedMesh, phát sáng nhẹ).
+ */
+export function addFestiveLanterns(parent: THREE.Object3D, ctx: BuildCtx, z0: number, z1: number, height = 3.4): void {
+  const { kit } = ctx;
+  const n = Math.max(4, Math.floor(Math.abs(z1 - z0) / 1.6));
+  const geo = kit.track(new THREE.SphereGeometry(0.22, 12, 8));
+  geo.scale(1, 1.25, 1);
+  const im = new THREE.InstancedMesh(geo, kit.std(0xd8261c, { emissive: 0xff3a1a, emissiveIntensity: 0.55, rough: 0.6 }), n * 2);
+  const m = new THREE.Matrix4();
+  let i = 0;
+  for (const sx of [-1, 1]) {
+    for (let k = 0; k < n; k++) {
+      const z = z0 + ((z1 - z0) * (k + 0.5)) / n;
+      const sag = Math.sin(((k + 0.5) / n) * Math.PI) * 0.35; // dây võng ở giữa
+      m.makeTranslation(sx * 2.4, height - sag, z);
+      im.setMatrixAt(i++, m);
+    }
+    // dây
+    mesh(parent, cyl(0.012, 0.012, Math.abs(z1 - z0), 4), kit.std(0x3a2a1a), sx * 2.4, height + 0.25, (z0 + z1) / 2, { rx: Math.PI / 2, shadow: false });
+  }
+  im.userData.dynamic = true;
+  im.computeBoundingSphere();
+  parent.add(im);
+}

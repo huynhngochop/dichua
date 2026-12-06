@@ -24,6 +24,12 @@ export interface MatOpts {
 
 export type LeafShape = 'broad' | 'needle' | 'bamboo' | 'palm' | 'heart' | 'small';
 
+/**
+ * Texture vẽ thủ tục dùng chung giữa các lần vào chùa: chỉ vẽ một lần mỗi phiên (vẽ bằng Skia / canvas tốn công),
+ * Kit.dispose() chỉ giải phóng bản trên GPU; lần sau dùng lại three tự tải lên từ dữ liệu điểm ảnh còn giữ.
+ */
+const TEX_CACHE = new Map<string, THREE.Texture>();
+
 export class Kit {
   /**
    * Không có bản đồ phản chiếu môi trường (GPU điện thoại không render được texture số thực):
@@ -146,8 +152,11 @@ export class Kit {
   }
 
   private texture(kind: string): THREE.Texture {
-    let t = this.texs.get(kind);
-    if (t) return t;
+    let t = this.texs.get(kind) ?? TEX_CACHE.get(kind);
+    if (t) {
+      this.texs.set(kind, t);
+      return t;
+    }
     const S = kind === 'dot' ? 64 : kind.startsWith('leaf-') ? 256 : 256;
     const surf = makeSurface(S, S);
     paint(kind, surf.ctx, S);
@@ -157,6 +166,7 @@ export class Kit {
     else t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     this.texs.set(kind, t);
+    TEX_CACHE.set(kind, t);
     return t;
   }
 }

@@ -38,7 +38,7 @@ const temple: Page = async (el, { slug }) => {
   const avatar = await getAvatar().catch(() => null);
   await nextFrame();
   const { createTempleScene } = await import('../three/templeScene');
-  const scene = createTempleScene(s.engine, { ...t, style: sect.style }, 'gate', { player: avatar });
+  const scene = await createTempleScene(s.engine, { ...t, style: sect.style }, 'gate', { player: avatar });
   s.engine.start();
   s.ready();
   let myLook = avatar;

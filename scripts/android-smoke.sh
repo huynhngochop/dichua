@@ -73,7 +73,10 @@ if alive; then
   shot 03b-ban-do
   step "Chạm chùa trên bản đồ" "tap_ui '[|]Chùa Vĩnh Nghiêm, '" 2
   shot 03c-the-chua
-  step "Vào chùa" "tap_ui '^Vào chùa'" 50
+  step "Vào chùa" "tap_ui '^Vào chùa'" 3
+  step "Hướng dẫn lần đầu: Tiếp" "tap_ui '^Tiếp' 90" 2
+  shot 04a-huong-dan
+  step "Bỏ qua hướng dẫn" "tap_ui '[|]Bỏ qua hướng dẫn$'" 6
   shot 04-cong-chua
 
   step "Góc Chánh điện" "tap_ui '[|]Chánh điện$'" 12
@@ -141,6 +144,31 @@ if alive; then
   step "Tab Chùa ⇒ vào thẳng chùa lần trước" "tap_ui '^Chùa[|]'" 3
   step "Đã ở trong chùa (góc Toàn cảnh)" "tap_ui '[|]Toàn (cảnh|điện)$' 50" 8
   shot 19-vao-lai-chua-cu
+
+  # ── Màn khác cỡ + chữ phóng to + nút Back của Android ở từng màn
+  echo "===== Màn lớn 1080x2340, chữ 130% ====="
+  adb shell settings put system font_scale 1.3
+  adb shell wm size 1080x2340
+  adb shell wm density 420
+  read -r SW SH < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr 'x' ' ')
+  adb shell am force-stop "$PKG"; sleep 2
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  step "Mở lại app (vào thẳng chùa cũ)" "tap_ui '[|]Về bản đồ chùa$' 90" 6
+  shot 20-man-lon-trong-chua
+  step "Back trong chùa ⇒ về bản đồ" "adb shell input keyevent 4" 4
+  step "Đang ở bản đồ" "tap_ui '^Cửa hàng[|]' 20" 3
+  shot 21-man-lon-cua-hang
+  step "Back ở cửa hàng ⇒ về tab Chùa" "adb shell input keyevent 4" 3
+  step "Tab Nhiệm vụ" "tap_ui '^Nhiệm vụ[|]' 20" 3
+  shot 22-man-lon-nhiem-vu
+  step "Back ⇒ về tab Chùa" "adb shell input keyevent 4" 3
+  step "Tab Cá nhân" "tap_ui '^Cá nhân[|]' 20" 3
+  shot 23-man-lon-ca-nhan
+  adb shell input keyevent 4; sleep 2
+  if ! alive; then echo "App thoát khi bấm Back ở tab con (phải về tab Chùa)"; FAIL=1; fi
+  adb shell settings put system font_scale 1.0
+  adb shell wm size reset
+  adb shell wm density reset
 fi
 
 adb logcat -d > "$OUT/logcat.txt"
@@ -157,5 +185,15 @@ if grep -qE " E ReactNativeJS" "$OUT/logcat.txt"; then
   echo "Có lỗi JavaScript (xem các dòng E ReactNativeJS ở trên)"
   FAIL=1
 fi
+# Ngân sách tốc độ: dựng chùa trên máy ảo (không GPU, CPU chậm hơn điện thoại tầm trung) không quá 4 s
+echo "===== Tốc độ ====="
+grep -aoE "\[dichua\] (dựng chùa|giai đoạn|fps|cây)[^\r]*" "$OUT/logcat.txt" | head -20
+SLOW=$(grep -aoE "dựng chùa [a-z0-9-]+: [0-9]+ ms" "$OUT/logcat.txt" | grep -oE "[0-9]+ ms" | grep -oE "[0-9]+" | sort -n | tail -1)
+if [ -n "$SLOW" ] && [ "$SLOW" -gt 4000 ]; then echo "Dựng chùa chậm: $SLOW ms (> 4000)"; FAIL=1; fi
+
+# Kiểm ảnh: màn không đen / trơn một màu, tượng không đen
+echo "===== Kiểm ảnh ====="
+python3 scripts/shot-check.py "$OUT" || FAIL=1
+
 [ "$FAIL" = 0 ] && echo "App chạy ổn qua mọi bước."
 exit "$FAIL"

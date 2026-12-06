@@ -113,7 +113,23 @@ export class ExpoEngine implements EngineHost {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.gl.endFrameEXP();
+    // Đo khung hình: mỗi 10 s ghi FPS trung bình + khung chậm nhất (xem trong log khi kiểm thử máy thật / máy ảo)
+    this.frames++;
+    this.worst = Math.max(this.worst, dt);
+    if (t - this.fpsFrom >= 10) {
+      const fps = this.frames / (t - this.fpsFrom);
+      this.lastFps = fps;
+      console.warn(`[dichua] fps ${fps.toFixed(1)} · khung chậm nhất ${Math.round(this.worst * 1000)} ms · ${this.renderer.info.render.calls} draw · ${Math.round(this.renderer.info.render.triangles / 1000)}k tam giác`);
+      this.frames = 0;
+      this.worst = 0;
+      this.fpsFrom = t;
+    }
   }
+  private frames = 0;
+  private worst = 0;
+  private fpsFrom = 0;
+  /** FPS trung bình 10 s gần nhất (0 = chưa đo). */
+  lastFps = 0;
 
   dispose(): void {
     this.pause();

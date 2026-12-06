@@ -9,7 +9,8 @@
     "backgroundColor": "#120c09",
     "android": {
       "package": "com.huynhngochop.dichua",
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": ["VIBRATE"]
     },
     "ios": {
       "bundleIdentifier": "com.huynhngochop.dichua",

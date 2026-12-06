@@ -179,3 +179,20 @@ export function holyName(l: LunarDate): string | null {
   if (l.day === 15) return 'Rằm';
   return null;
 }
+
+/** Các ngày lễ / rằm / mùng một trong `days` ngày tới (tính từ `from`), để nhắc trước. */
+export function upcomingHolyDays(from: Date, days = 45): { date: Date; lunar: LunarDate; name: string }[] {
+  const out: { date: Date; lunar: LunarDate; name: string }[] = [];
+  for (let i = 0; i < days; i++) {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
+    const l = toLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+    const name = holyName(l);
+    if (name) out.push({ date: d, lunar: l, name });
+  }
+  return out;
+}
+
+/** Hôm nay có phải rằm / mùng một / ngày lễ không (giờ máy). */
+export function isHolyToday(now = new Date()): string | null {
+  return holyName(toLunar(now.getDate(), now.getMonth() + 1, now.getFullYear()));
+}

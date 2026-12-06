@@ -7,6 +7,9 @@ import { buildHall } from './halls';
 import { buildGarden } from './garden';
 import { Smoke } from './props';
 import { optimizeStatic } from './optimize';
+import { cameraRules } from './scene/camera';
+import { addFestiveLanterns } from './yardFeatures';
+import { updateDoors } from './scene/doors';
 import type { BuildCtx } from './ctx';
 import { NavRecorder, type Spot } from '../sim/navrec';
 import { Crowd } from '../sim/crowd';
@@ -83,6 +86,8 @@ export interface TempleScene {
   dropCoin(): void;
   /** Chạm màn hình: trúng bồ đoàn ⇒ đi tới ngồi ('sit'), bồ đoàn có người ('taken'), mặt đất ⇒ đi tới ('walk'). */
   tapScreen(nx: number, ny: number): 'sit' | 'walk' | 'taken' | 'door' | `slot:${string}` | null;
+  /** Nhân vật đang tự đi tới đâu đó (để hiện "Đang đi tới…"). */
+  isWalking(): boolean;
   /** Nhân vật đang trong chánh điện hay ngoài sân (để hiện đúng bộ nút). */
   zone(): 'hall' | 'yard';
   /** Nhân vật đi vào trong chánh điện (đứng giữa lối, nhìn về bàn thờ); đã ở trong thì thôi. */
@@ -120,7 +125,24 @@ export interface TempleScene {
 const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer', 'sweep', 'scoop'];
 
 /** Dựng toàn cảnh một ngôi chùa: chánh điện + sân vườn + bầu trời + khách viếng. */
-export function createTempleScene(engine: EngineHost, t: TempleSceneInput, startAt: ViewName = 'gate', opts: { player?: Avatar | null } = {}): TempleScene {
+/** Nhường một nhịp cho giao diện (vẽ thanh tiến trình, nhận chạm) giữa các giai đoạn dựng. */
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/**
+ * Dựng chùa theo từng giai đoạn (điện → sân → gộp → lối đi → người → chuẩn bị đồ hoạ), mỗi giai đoạn nhường
+ * một nhịp và báo tiến trình ⇒ màn chờ có thanh tiến trình, không đứng hình.
+ */
+export async function createTempleScene(
+  engine: EngineHost,
+  t: TempleSceneInput,
+  startAt: ViewName = 'gate',
+  opts: { player?: Avatar | null; onProgress?: (p: number, label: string) => void; festive?: boolean } = {},
+): Promise<TempleScene> {
+  const progress = async (p: number, label: string) => {
+    opts.onProgress?.(p, label);
+    await tick();
+  };
+  await progress(0.05, 'Dựng chánh điện');
   const kit = new Kit({ noEnv: !engine.scene.environment });
   const style = resolveStyle(t.style, t);
   const nav = new NavRecorder();
@@ -155,8 +177,11 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   const hallZ = -(8 + style.size * 3);
   const hall = buildHall(root, interiorCtx, smoke, 0, hallZ);
   mark('điện');
+  await progress(0.4, 'Bày sân vườn, cây cối');
   const garden = buildGarden(root, ctx, hall, hallZ);
+  if (opts.festive) addFestiveLanterns(root, ctx, hall.front + 2, garden.gateZ - 1); // ngày lễ: giăng đèn lồng
   mark('sân');
+  await progress(0.65, 'Sắp đặt cảnh');
 
   const P = style.palette;
   const radius = Math.max(garden.groundR * 0.55, 40);
@@ -167,6 +192,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   addSky(engine.scene, P.skyTop, P.skyBottom, sunDir, P.fog, style.fogDensity);
   const stats = optimizeStatic(root);
   mark('gộp');
+  await progress(0.8, 'Mở lối đi, đón khách');
 
   // ───── Người: lưới đi lại, đám đông, nhân vật ─────
   const grid = nav.build(...garden.navBounds);
@@ -212,6 +238,7 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
   });
   crowd.populate();
   mark('người');
+  await progress(0.9, 'Thắp đèn');
   console.warn(`[dichua] giai đoạn (ms): ${phases.join(' · ')} · tổng ${Date.now() - T0}`);
   if (hasGlb()) {
     // model người thật: tải nền, xong thì thay bản dựng bằng code
@@ -259,53 +286,25 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
    * không áp sát, không chúi xuống nền gạch khi đi lại.
    */
   let hallCam = false;
-  const limits = (name: ViewName | 'follow') => {
-    if (name === 'follow') {
-      c.minDistance = 1.6;
-      c.maxDistance = 14;
-      c.enablePan = false;
-    } else if ((HALL_VIEWS as readonly string[]).includes(name)) {
-      // chánh điện: đứng yên theo góc đặt sẵn, chỉ cho lại gần/ra xa chút ít
-      const d = engine.camera.position.distanceTo(c.target);
-      c.minDistance = d * 0.6;
-      c.maxDistance = d * 1.15;
-      c.enablePan = false;
-      c.enableRotate = false;
-      return;
-    } else {
-      c.minDistance = 4;
-      c.maxDistance = garden.groundR * 0.9;
-      c.enablePan = true;
-    }
-  };
-  const inHall = (x: number, z: number) => Math.abs(x) < hall.width / 2 - 0.5 && z < hall.front - 2 && z > hallZ - hall.depth / 2;
-  /** Giữ điểm trong lòng chánh điện, phía trước bàn thờ (không ra sau tượng, không xuyên vách). */
-  const keepInHall = (v: THREE.Vector3) => {
-    const hw = hall.width / 2 - 0.7;
-    v.x = Math.max(-hw, Math.min(hw, v.x));
-    v.z = Math.max(hall.offering.z + 1.2, Math.min(hall.front - 0.4, v.z));
-  };
-  const relax = () => {
-    c.enableRotate = true;
-    c.minDistance = 0.1;
-    c.maxDistance = Infinity;
-  };
-  /**
-   * Màn dọc của điện thoại rất hẹp ngang ⇒ nới góc nhìn theo tỉ lệ màn hình để thấy bao quát:
-   * chánh điện ~84° ngang, ngoài sân ~66°.
-   */
-  const fitFov = (name: ViewName | 'follow') => {
-    const cam = engine.camera;
-    const inHall = (HALL_VIEWS as readonly string[]).includes(name);
-    const h = ((inHall ? 84 : 66) * Math.PI) / 180;
-    const v = (2 * Math.atan(Math.tan(h / 2) / Math.max(0.3, cam.aspect)) * 180) / Math.PI;
-    cam.fov = Math.min(inHall ? 100 : 82, Math.max(45, v));
-    cam.updateProjectionMatrix();
-  };
+  const cam = cameraRules({ camera: engine.camera, controls: c, hall, hallZ, groundR: garden.groundR });
+  const { limits, relax, fitFov, inHall, keepInHall } = cam;
   if (!available.includes(startAt)) startAt = 'inside';
   engine.setView(views[startAt]);
   fitFov(startAt);
   limits(startAt);
+
+  // Vòng sáng tại chỗ vừa chạm (phản hồi chạm: tỏa ra rồi mờ dần)
+  const tapRing = new THREE.Mesh(kit.track(new THREE.RingGeometry(0.22, 0.3, 28)), kit.std(0xffe2a0, { emissive: 0xffc060, emissiveIntensity: 1, transparent: true, opacity: 0, side: THREE.DoubleSide }));
+  tapRing.rotation.x = -Math.PI / 2;
+  tapRing.userData.dynamic = true;
+  tapRing.visible = false;
+  engine.scene.add(tapRing);
+  let tapT = -1;
+  const showTapRing = (x: number, y: number, z: number) => {
+    tapRing.position.set(x, y + 0.03, z);
+    tapRing.visible = true;
+    tapT = 0;
+  };
 
   // ───── Cập nhật mỗi khung hình ─────
   const head = new THREE.Vector3();
@@ -330,13 +329,16 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
     }
     crowd.update(dt);
     view.update(crowd.agents, time);
-    // Cửa chánh điện: mở dần khi có người trong ~2.8 m, khép lại khi vắng
-    for (const d of hall.doors) {
-      const near = crowd.agents.some((a) => Math.hypot(a.x - d.center.x, a.z - d.center.z) < 2.8);
-      d.open += ((near ? 1 : 0) - d.open) * Math.min(1, dt * 3);
-      const ang = d.open * 1.45;
-      d.hinges[0].rotation.y = ang;
-      d.hinges[1].rotation.y = -ang;
+    updateDoors(hall.doors, crowd.agents, dt);
+    if (tapT >= 0) {
+      tapT += dt;
+      const k = Math.min(1, tapT / 0.7);
+      tapRing.scale.setScalar(0.6 + k * 1.2);
+      (tapRing.material as THREE.MeshStandardMaterial).opacity = 0.9 * (1 - k);
+      if (k >= 1) {
+        tapT = -1;
+        tapRing.visible = false;
+      }
     }
     if (player && hallCam) {
       if (!inHall(player.x, player.z)) {
@@ -872,9 +874,11 @@ export function createTempleScene(engine: EngineHost, t: TempleSceneInput, start
       }
       release();
       const ok = goTo(player, grid, hit);
+      if (ok) showTapRing(hit.x, grid.heightAt(hit.x, hit.z), hit.z);
       if (ok && !following) void api.follow();
       return ok ? 'walk' : null;
     },
+    isWalking: () => !!player && player.pose === 'walk' && player.path.length > 0,
     zone: () => (player && inHall(player.x, player.z) ? 'hall' : 'yard'),
     enterHall: async () => {
       if (!player) return false;
