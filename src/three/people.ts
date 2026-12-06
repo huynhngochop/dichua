@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Agent } from '../sim/agents';
-import { poseJoints } from '../sim/pose';
+import { poseJoints, blendJoints, type Joints } from '../sim/pose';
 import { lookOf, type Avatar } from '../sim/avatar';
 import { byId } from '../data/catalog';
 import type { Kit } from './kit';
@@ -184,6 +184,7 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
     return dst;
   };
   const put = (b: Bind, i: number, m: THREE.Matrix4 | null) => byBind[b].setMatrixAt(i, m ?? ZERO);
+  const smooth = new Map<number, { id: string; J: Joints; t: number }>();
 
   return {
     setLook(id, a) {
@@ -209,7 +210,15 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         const s = slots.get(a.id);
         const look = looks.get(a.id);
         if (s === undefined || !look) continue;
-        const J = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3, a.carry);
+        const target = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3, a.carry);
+        // tư thế hiển thị đuổi theo tư thế đích (chuyển mượt khi đổi tư thế)
+        let sm = smooth.get(s);
+        if (!sm || sm.id !== a.id) {
+          sm = { id: a.id, J: { ...target }, t };
+          smooth.set(s, sm);
+        }
+        const J = blendJoints(sm.J, target, t - sm.t);
+        sm.t = t;
         const fem = look.gender === 'female';
         const L = lookOf(look);
         const k = look.height / 1.7;

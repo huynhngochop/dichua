@@ -73,6 +73,26 @@ export function woodfish(pitch = 820): Float32Array {
   return out;
 }
 
+/**
+ * Tiếng bước chân: tiếng sột nhẹ (nhiễu lọc thấp) + tiếng "thịch" trầm ngắn.
+ * `hard` = nền gạch / gỗ trong điện (giòn hơn), ngược lại sân đá / đất (đục hơn).
+ */
+export function footstep(hard = false, seed0 = 3): Float32Array {
+  const n = Math.round(RATE * 0.12);
+  const out = new Float32Array(n);
+  let seed = seed0;
+  let lp = 0;
+  const k = hard ? 0.45 : 0.18; // độ mở bộ lọc thấp
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE;
+    seed = (seed * 16807) % 2147483647;
+    const noise = (seed / 2147483647) * 2 - 1;
+    lp += (noise - lp) * k;
+    out[i] = lp * Math.exp(-t * (hard ? 55 : 40)) * 0.9 + Math.sin(TAU * 70 * t) * Math.exp(-t * 45) * 0.5;
+  }
+  return out;
+}
+
 /** Trống pháp: âm trầm, cao độ trượt xuống. */
 export function drum(): Float32Array {
   const n = Math.round(RATE * 0.7);

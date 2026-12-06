@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addLights, addSky, type EngineHost, type View } from './engine';
+import { DUSK, NIGHT, dayPhase, mixHex } from './scene/daylight';
 import { Kit } from './kit';
 import { createRng } from '../lib/rng';
 import { resolveStyle, type StyleOverrides } from './styles';
@@ -15,6 +16,8 @@ import { NavRecorder, type Spot } from '../sim/navrec';
 import { Crowd } from '../sim/crowd';
 import { goTo, makeAgent, setPose, type Agent, type Pose } from '../sim/agents';
 import { randomPilgrim, sanitizeAvatar, type Avatar } from '../sim/avatar';
+import { MONASTIC } from '../data/catalog';
+import { isChantHour } from '../data/teachings';
 import { createProceduralPeople, type PeopleView } from './people';
 import { createGlbPeople, hasGlb } from './glbPeople';
 import { createChoreTools, createLeaves } from './chores';
@@ -85,11 +88,16 @@ export interface TempleScene {
   lightLamp(): void;
   dropCoin(): void;
   /** Chạm màn hình: trúng bồ đoàn ⇒ đi tới ngồi ('sit'), bồ đoàn có người ('taken'), mặt đất ⇒ đi tới ('walk'). */
-  tapScreen(nx: number, ny: number): 'sit' | 'walk' | 'taken' | 'door' | `slot:${string}` | null;
+  tapScreen(nx: number, ny: number): 'sit' | 'walk' | 'taken' | 'door' | 'monk' | `slot:${string}` | null;
   /** Nhân vật đang tự đi tới đâu đó (để hiện "Đang đi tới…"). */
   isWalking(): boolean;
   /** Nhân vật đang trong chánh điện hay ngoài sân (để hiện đúng bộ nút). */
   zone(): 'hall' | 'yard';
+  /** Buổi trong ngày theo giờ máy (ánh sáng cảnh dựng theo đó). */
+  readonly daytime: string;
+  /** Bắt đầu thời công phu ngay (khách ngồi xuống, thầy lễ). */
+  ceremony(): void;
+  readonly inCeremony: boolean;
   /** Nhân vật đi vào trong chánh điện (đứng giữa lối, nhìn về bàn thờ); đã ở trong thì thôi. */
   enterHall(): Promise<boolean>;
   /** Nhân vật ra sân (giữa sân trước chánh điện); đã ở ngoài thì thôi. */
@@ -136,7 +144,7 @@ export async function createTempleScene(
   engine: EngineHost,
   t: TempleSceneInput,
   startAt: ViewName = 'gate',
-  opts: { player?: Avatar | null; onProgress?: (p: number, label: string) => void; festive?: boolean } = {},
+  opts: { player?: Avatar | null; onProgress?: (p: number, label: string) => void; festive?: boolean; hour?: number; onStep?: (hard: boolean) => void; onCeremony?: (on: boolean) => void } = {},
 ): Promise<TempleScene> {
   const progress = async (p: number, label: string) => {
     opts.onProgress?.(p, label);
@@ -185,11 +193,29 @@ export async function createTempleScene(
 
   const P = style.palette;
   const radius = Math.max(garden.groundR * 0.55, 40);
+  // ánh sáng theo giờ thật: đêm trời xanh thẫm + đèn lồng sáng, sáng sớm / chiều tà nắng cam thấp
+  const day = dayPhase(opts.hour ?? new Date().getHours() + new Date().getMinutes() / 60);
+  const nt = day.night;
+  const skyTop = mixHex(P.skyTop, NIGHT.skyTop, nt);
+  const skyBottom = mixHex(mixHex(P.skyBottom, DUSK.skyBottom, day.dusk * 0.55), NIGHT.skyBottom, nt);
   const sunDir = addLights(engine.scene, engine.quality, {
-    skyColor: P.skyTop, groundColor: P.ground, sunColor: style.sun.color, intensity: style.sun.intensity,
-    elev: style.sun.elev, azim: style.sun.azim, radius,
+    skyColor: mixHex(skyTop, NIGHT.hemiSky, nt * 0.5), groundColor: P.ground,
+    sunColor: mixHex(mixHex(style.sun.color, DUSK.sun, day.dusk * 0.7), NIGHT.sun, nt),
+    intensity: style.sun.intensity * (1 - nt * 0.7),
+    elev: style.sun.elev * (1 - day.dusk * 0.55), azim: style.sun.azim, radius,
   });
-  addSky(engine.scene, P.skyTop, P.skyBottom, sunDir, P.fog, style.fogDensity);
+  addSky(engine.scene, skyTop, skyBottom, sunDir, mixHex(P.fog, NIGHT.fog, nt), style.fogDensity * (1 + nt * 0.4));
+  {
+    engine.scene.traverse((o) => {
+      if ((o as THREE.HemisphereLight).isHemisphereLight) (o as THREE.HemisphereLight).intensity *= 1 - nt * 0.45;
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m && !Array.isArray(m) && m.emissiveIntensity > 0 && m.emissive && m.emissive.getHex() !== 0) {
+        // vật liệu dùng chung giữa các chùa ⇒ nhân từ giá trị gốc, không cộng dồn
+        m.userData.baseEmissive ??= m.emissiveIntensity;
+        m.emissiveIntensity = m.userData.baseEmissive * (1 + nt * 1.6);
+      }
+    });
+  }
   const stats = optimizeStatic(root);
   mark('gộp');
   await progress(0.8, 'Mở lối đi, đón khách');
@@ -263,6 +289,30 @@ export async function createTempleScene(
   }
   const peers = new Map<string, Agent>();
 
+  // Thầy trụ trì đứng trước điện (chạm để nghe lời nhắc); đứng yên nên khai báo như người đứng cố định
+  let monk: Agent | null = null;
+  {
+    const side = garden.courtW > 10 ? 3.4 : 2.4;
+    const p = grid.nearestFree(side, hall.front + 2.6, 2);
+    if (p) {
+      monk = makeAgent('monk', 'remote', p.x, p.z, 0);
+      monk.y = grid.heightAt(p.x, p.z);
+      crowd.add(monk);
+      const look = randomPilgrim(peopleRng, style.key);
+      setLook('monk', { ...look, gender: 'male', hair: 'bald', height: 1.7, monk: MONASTIC[style.key] ?? MONASTIC['bac-tong'] });
+    }
+  }
+  // Giờ công phu: khuya / chiều theo giờ máy thì bắt đầu ngay, ngoài ra cứ ~4 phút một thời ngắn
+  const CEREMONY = 50;
+  let ceremonyT = isChantHour(opts.hour ?? new Date().getHours()) ? 6 : 240;
+  let ceremonyLeft = 0;
+  const startCeremony = () => {
+    ceremonyLeft = CEREMONY;
+    crowd.ceremony(CEREMONY - 8);
+    if (monk) setPose(monk, 'bow');
+    opts.onCeremony?.(true);
+  };
+
   const inDir = new THREE.Vector3().subVectors(hall.altar, hall.inside).normalize();
   const views: Record<ViewName, View> = {
     gate: { pos: new THREE.Vector3(0, 2.4, garden.gateZ + 16), target: new THREE.Vector3(0, 4, hallZ) },
@@ -300,6 +350,7 @@ export async function createTempleScene(
   tapRing.visible = false;
   engine.scene.add(tapRing);
   let tapT = -1;
+  let lastStep = 0;
   const showTapRing = (x: number, y: number, z: number) => {
     tapRing.position.set(x, y + 0.03, z);
     tapRing.visible = true;
@@ -327,7 +378,23 @@ export async function createTempleScene(
       player.path = [{ x: player.x + (dx / len) * 0.6, z: player.z + (dz / len) * 0.6 }];
       setPose(player, 'walk');
     }
+    if (ceremonyLeft > 0) {
+      ceremonyLeft -= dt;
+      if (ceremonyLeft <= 0) {
+        if (monk) setPose(monk, 'idle');
+        opts.onCeremony?.(false);
+        ceremonyT = 240;
+      }
+    } else if ((ceremonyT -= dt) <= 0) startCeremony();
     crowd.update(dt);
+    if (player && opts.onStep) {
+      // mỗi bước (phase tăng 1) phát 1 tiếng chân; trong điện sàn gỗ / gạch ⇒ tiếng cứng
+      const st = Math.floor(player.phase);
+      if (st !== lastStep) {
+        if (player.pose === 'walk') opts.onStep(inHall(player.x, player.z));
+        lastStep = st;
+      }
+    }
     view.update(crowd.agents, time);
     updateDoors(hall.doors, crowd.agents, dt);
     if (tapT >= 0) {
@@ -846,6 +913,16 @@ export async function createTempleScene(
         const h = ray.intersectObjects(markers.children, false)[0];
         if (h) return `slot:${h.object.userData.slot as string}`;
       }
+      // chạm thầy ⇒ lại gần nghe lời nhắc
+      if (monk) {
+        const v = new THREE.Vector3(monk.x, monk.y + 1.1, monk.z).project(engine.camera);
+        if (v.z < 1 && Math.hypot((v.x - nx) * engine.camera.aspect, v.y - ny) < 0.13) {
+          release();
+          const to = grid.nearestFree(monk.x, monk.z + 1.3, 1.5);
+          if (to && Math.hypot(player.x - monk.x, player.z - monk.z) > 2) goTo(player, grid, to, { yaw: Math.PI });
+          return 'monk';
+        }
+      }
       // chạm cửa chánh điện ⇒ bước vào điện
       if (hall.doors.length) {
         const ray = new THREE.Raycaster();
@@ -877,6 +954,13 @@ export async function createTempleScene(
       if (ok) showTapRing(hit.x, grid.heightAt(hit.x, hit.z), hit.z);
       if (ok && !following) void api.follow();
       return ok ? 'walk' : null;
+    },
+    daytime: day.label,
+    ceremony: () => {
+      if (ceremonyLeft <= 0) startCeremony();
+    },
+    get inCeremony() {
+      return ceremonyLeft > 0;
     },
     isWalking: () => !!player && player.pose === 'walk' && player.path.length > 0,
     zone: () => (player && inHall(player.x, player.z) ? 'hall' : 'yard'),

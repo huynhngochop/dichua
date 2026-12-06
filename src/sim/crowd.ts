@@ -80,6 +80,23 @@ export class Crowd {
     return s;
   }
 
+  /**
+   * Giờ công phu: khách đang rảnh (không đi, không giữ chỗ) vào ngồi bồ đoàn hoặc đứng chắp tay tại chỗ `secs` giây.
+   * Trả về số người tham gia.
+   */
+  ceremony(secs: number): number {
+    let n = 0;
+    for (const a of this.agents) {
+      if (a.kind !== 'npc') continue;
+      const b = this.brains.get(a.id);
+      if (!b || a.pose === 'walk' || b.held) continue;
+      b.tasks.unshift({ k: 'pose', pose: 'sit', secs }, { k: 'pose', pose: 'bow', secs: 0 });
+      b.wait = this.rng.range(0, 1.5);
+      n++;
+    }
+    return n;
+  }
+
   release(who: string): void {
     for (const s of this.spots) if (s.taken === who) s.taken = null;
   }

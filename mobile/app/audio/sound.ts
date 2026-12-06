@@ -1,7 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import { kv } from '../lib/storage';
-import { bell, chime, drone, drum, wav, woodfish, type Space } from './synth';
+import { bell, chime, drone, drum, footstep, wav, woodfish, type Space } from './synth';
 
 /**
  * Âm thanh của app: tổng hợp 1 lần thành WAV trong thư mục cache (không đóng gói file),
@@ -80,6 +80,8 @@ export const sfx = {
   mo: () => play('mo', () => woodfish(), 0.8, 4),
   drum: () => play('drum', drum, 0.9, 3),
   chime: () => play('chime', () => chime(), 0.7, 2),
+  /** Bước chân của mình (khẽ); trong điện giòn hơn ngoài sân. */
+  step: (hard: boolean) => play(hard ? 'step-h' : 'step-s', () => footstep(hard), hard ? 0.22 : 0.18, 3),
 };
 
 let loop: AudioPlayer | null = null;

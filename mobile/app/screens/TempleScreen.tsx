@@ -20,7 +20,7 @@ import { hex, ShopScreen } from './ShopScreen';
 import { ChantPanel } from '../ui/ChantPanel';
 import { StatueIcon } from '../ui/StatueIcon';
 import { CoachMarks } from '../ui/CoachMarks';
-import { kv } from '../lib/storage';
+import { TEACHINGS, teachingFor } from '../../../src/data/teachings';
 
 type Zone = 'hall' | 'yard';
 type SpaceId = ViewName | 'walk';
@@ -89,6 +89,10 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   };
   const [coach, setCoach] = useState(() => !kv.getItem('dichua:coach-v1'));
   const [walking, setWalking] = useState(false);
+  const [ceremony, setCeremony] = useState(false);
+  const [teaching, setTeaching] = useState<string | null>(null);
+  const teachIdx = useRef(Math.floor(Date.now() / 86400000)); // mỗi ngày bắt đầu từ một lời khác
+  const soundOn = useRef(true);
   const [holding, setHolding] = useState<CatalogItem | null>(null);
   const [targets, setTargets] = useState<ReturnType<TempleScene['altarTargets']>>(null);
   const [shop, setShop] = useState<ItemCategory | null>(null);
@@ -128,7 +132,15 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       engine,
       { slug: temple.slug, name: temple.name, size: temple.size, style: sect.style, style_overrides: temple.style_overrides },
       'gate',
-      { player: avatar, onProgress: (p, label) => setLoad({ p, label }), festive: !!isHolyToday() },
+      {
+        player: avatar,
+        onProgress: (p, label) => setLoad({ p, label }),
+        festive: !!isHolyToday(),
+        onStep: (hard) => {
+          if (soundOn.current) sfx.step(hard);
+        },
+        onCeremony: (on) => setCeremony(on),
+      },
     );
     if (engineRef.current !== engine) {
       scene.dispose();
@@ -224,6 +236,30 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     return () => clearInterval(id);
   }, [chore.open]);
 
+  // Giờ công phu: báo, chuông mở đầu + mõ đều tay; đang thiền / tụng thì không chen tiếng
+  useEffect(() => {
+    if (ceremony) toast('🔔 Giờ công phu — đại chúng an toạ, mời bạn cùng ngồi tịnh');
+  }, [ceremony]);
+  useEffect(() => {
+    if (!ceremony || chanting || meditate) return;
+    sfx.bell();
+    let n = 0;
+    const id = setInterval(() => {
+      n++;
+      if (n % 14 === 0) sfx.smallBell();
+      else sfx.mo();
+    }, 900);
+    return () => {
+      clearInterval(id);
+      sfx.bell();
+    };
+  }, [ceremony, chanting, meditate]);
+
+  // bước chân: tắt khi đang tụng / thiền (đã có tiếng riêng)
+  useEffect(() => {
+    soundOn.current = !chanting && !meditate;
+  }, [chanting, meditate]);
+
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     size.current = { w: width, h: height };
@@ -236,6 +272,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     const r = sc.tapScreen((x / w) * 2 - 1, -(y / h) * 2 + 1);
     if (r) Vibration.vibrate(8); // rung nhẹ xác nhận chạm
     if (r === 'taken') toast('Bồ đoàn này đã có người ngồi');
+    else if (r === 'monk') setTeaching(teachingFor(teachIdx.current++));
     else if (r === 'door') void go('hall'); // chạm cửa chánh điện ⇒ mở cửa bước vào, khung bao quát
     else if (r?.startsWith('slot:')) void placeAt(r.slice(5)); // chạm vòng sáng trên bàn lễ
     else if (r === 'sit') {
@@ -513,6 +550,10 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           <View style={[s.walkPill, { top: colTop - 8 }]} pointerEvents="none" accessibilityLiveRegion="polite">
             <Text style={s.walkT}>🚶 Đang đi tới…</Text>
           </View>
+        ) : ceremony && !panel ? (
+          <View style={[s.walkPill, { top: colTop - 8 }]} pointerEvents="none" accessibilityLiveRegion="polite">
+            <Text style={s.walkT}>🪷 Giờ công phu — chạm bồ đoàn để cùng ngồi</Text>
+          </View>
         ) : null}
 
         {/* Hai cột ẩn khi đang thiền / công quả để bảng dưới rộng và không che cảnh; nút ☰ ẩn / hiện */}
@@ -688,6 +729,22 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {AMOUNTS.map((a) => <Btn key={a} label={`${a}`} onPress={() => void give(a)} disabled={busy || balance < a} style={{ flex: 1 }} a11y={`Gieo ${a} điểm`} />)}
         </View>
+      </Sheet>
+
+      <Sheet open={!!teaching} onClose={() => setTeaching(null)} title="Thầy nhắc" bottom={insets.bottom}>
+        <Text style={[k.body, { fontSize: 17, lineHeight: 26, marginBottom: 14 }]}>{teaching ?? ''}</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Btn label="Lời khác" kind="ghost" onPress={() => setTeaching(teachingFor(teachIdx.current++))} style={{ flex: 1 }} />
+          <Btn
+            label="Tuỳ hỷ"
+            onPress={() => {
+              logMerit('Nghe thầy nhắc: ' + (teaching ?? '').slice(0, 60));
+              setTeaching(null);
+            }}
+            style={{ flex: 1 }}
+          />
+        </View>
+        <Text style={[k.muted, { marginTop: 10 }]}>{`${TEACHINGS.length} lời nhắc ngắn — chạm thầy trước chánh điện để nghe.`}</Text>
       </Sheet>
 
       <PrayerSheet open={sheet === 'prayer'} onClose={() => setSheet(null)} temple={temple} bottom={insets.bottom} />

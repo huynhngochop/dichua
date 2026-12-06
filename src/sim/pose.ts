@@ -40,6 +40,19 @@ export const bowCycle = (t: number, period = 3.2) => {
   return p < 0.3 ? 0 : p < 0.55 ? ease((p - 0.3) / 0.25) : p < 0.7 ? 1 : ease(1 - (p - 0.7) / 0.25);
 };
 
+/**
+ * Chuyển tư thế mượt: kéo dần các khớp đang hiển thị (`cur`) về tư thế đích trong khoảng 0.2 s
+ * (đứng → quỳ, đi → đứng…) thay vì nhảy tức thì. Sửa `cur` tại chỗ, không cấp phát.
+ */
+export function blendJoints(cur: Joints, target: Joints, dt: number, rate = 12): Joints {
+  const a = 1 - Math.exp(-Math.max(0, dt) * rate);
+  for (const k of Object.keys(target) as (keyof Joints)[]) {
+    const v = target[k];
+    if (typeof v === 'number') (cur as unknown as Record<string, number>)[k] += (v - (cur as unknown as Record<string, number>)[k]) * a;
+  }
+  return cur;
+}
+
 export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, carry?: Carry): Joints {
   const j: Joints = { ...NEUTRAL };
   const breath = Math.sin(t * 1.7) * 0.015;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRONES, RATE, bell, chime, drone, drum, wav, woodfish } from '../mobile/app/audio/synth.ts';
+import { DRONES, RATE, bell, chime, drone, drum, footstep, wav, woodfish } from '../mobile/app/audio/synth.ts';
 
 test('âm thanh app: WAV hợp lệ, không NaN, nhạc thiền lặp liền mạch', () => {
   const w = wav(new Float32Array([0, 0.5, -0.5, 2]));
@@ -9,6 +9,10 @@ test('âm thanh app: WAV hợp lệ, không NaN, nhạc thiền lặp liền m�
   assert.equal(w.length, 44 + 4 * 2);
   const peak = new DataView(w.buffer).getInt16(44 + 3 * 2, true);
   assert.ok(peak <= 32767 && peak > 30000, 'chuẩn hoá biên độ, không vỡ tiếng');
+  for (const s of [footstep(true), footstep(false)]) {
+    assert.ok(s.length > RATE * 0.05 && s.length < RATE * 0.3, 'bước chân ngắn, gọn');
+    assert.ok(s.every((v) => Number.isFinite(v) && Math.abs(v) <= 1.5));
+  }
   for (const s of [bell(98, 2), woodfish(), drum(), chime()]) {
     assert.ok(s.length > RATE * 0.2);
     assert.ok(s.every(Number.isFinite));
