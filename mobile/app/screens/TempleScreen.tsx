@@ -552,7 +552,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           </View>
         ) : ceremony && !panel ? (
           <View style={[s.walkPill, { top: colTop - 8 }]} pointerEvents="none" accessibilityLiveRegion="polite">
-            <Text style={s.walkT}>🪷 Giờ công phu — chạm bồ đoàn để cùng ngồi</Text>
+            <Text style={s.walkT}>🪷 Giờ công phu</Text>
           </View>
         ) : null}
 

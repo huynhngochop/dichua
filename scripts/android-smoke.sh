@@ -179,7 +179,8 @@ echo "===== Dòng đáng chú ý trong logcat ====="
 grep -nE "FATAL EXCEPTION|ReactNativeJS|\[dichua\]|UnsatisfiedLink|ClassNotFound|NoSuchMethod|Abort message|EGL_BAD" "$OUT/logcat.txt" | head -150
 echo "===== Hết ====="
 
-if ! alive || grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
+# chỉ tính FATAL của chính app (uiautomator của máy ảo đôi khi tự crash khi màn đang chạy hiệu ứng)
+if ! alive || grep -A2 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "Process: $PKG"; then
   echo "App KHÔNG chạy được"
   grep -n -A40 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -120
   FAIL=1

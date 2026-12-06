@@ -71,6 +71,10 @@ def stats(img, x0, y0, x1, y1, step=4):
     return {"mean": mean, "std": max(0.0, lum_sq / n - mean * mean) ** 0.5, "dark": dark / n, "gold": gold / n}
 
 
+# Ảnh chụp lúc đang mở bảng phủ cảnh (lễ vật, tụng kinh)
+OVERLAY = ("quay-lai-le-vat", "dang-tung", "tu-go")
+
+
 def main():
     root = Path(sys.argv[1])
     bad = 0
@@ -78,7 +82,9 @@ def main():
         img = read_png(f)
         s = stats(img, 0.05, 0.14, 0.95, 0.82)  # vùng cảnh, bỏ thanh trên + banner
         msg = f"{f.name}: sáng {s['mean']:.0f}, tương phản {s['std']:.0f}, tối {s['dark'] * 100:.0f}%"
-        problem = s["dark"] > 0.7 or s["std"] < 6
+        # ảnh có bảng / popup che (nền cảnh bị làm mờ có chủ ý): chỉ kiểm không trắng trơn / đen kịt
+        overlay = any(k in f.name for k in OVERLAY)
+        problem = s["std"] < 6 or s["dark"] > (0.95 if overlay else 0.7)
         if f.name.startswith("06-"):
             g = stats(img, 0.25, 0.25, 0.75, 0.6)
             msg += f", vàng vùng tượng {g['gold'] * 100:.1f}%"
