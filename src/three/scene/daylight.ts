@@ -31,5 +31,5 @@ export function mixHex(a: number, b: number, t: number): number {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
-export const NIGHT = { skyTop: 0x0b1430, skyBottom: 0x1c2240, fog: 0x10142a, sun: 0x7f90c8, hemiSky: 0x2a3560 } as const;
+export const NIGHT = { skyTop: 0x1a2650, skyBottom: 0x34406c, fog: 0x283052, sun: 0xb0c0f0, hemiSky: 0x8a9ad0 } as const;
 export const DUSK = { skyBottom: 0xf0a060, sun: 0xffa45a } as const;

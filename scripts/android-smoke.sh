@@ -25,9 +25,12 @@ tap_ui() {
     if [ "$waited" -ge "$limit" ]; then echo "Không thấy trên màn hình: $1"; return 1; fi
     sleep 2; waited=$((waited + 2))
   done
+  if [ -n "${PEEK:-}" ]; then echo "Thấy \"$1\" (sau ${waited}s)"; return 0; fi
   echo "Chạm \"$1\" tại $xy (sau ${waited}s)"
   adb shell input tap $xy
 }
+# Chờ tới khi thấy phần tử (không chạm)
+wait_ui() { PEEK=1 tap_ui "$@"; }
 
 # Chạm theo tỉ lệ màn hình — chỉ dùng khi màn đang chạy hiệu ứng liên tục (tụng kinh theo nhịp)
 # làm uiautomator không chụp được cây giao diện.
@@ -153,7 +156,7 @@ if alive; then
   read -r SW SH < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr 'x' ' ')
   adb shell am force-stop "$PKG"; sleep 2
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-  step "Mở lại app (vào thẳng chùa cũ)" "tap_ui '[|]Về bản đồ chùa$' 90" 6
+  step "Mở lại app (vào thẳng chùa cũ)" "wait_ui '[|]Về bản đồ chùa$' 90" 6
   shot 20-man-lon-trong-chua
   step "Back trong chùa ⇒ về bản đồ" "adb shell input keyevent 4" 4
   step "Đang ở bản đồ" "tap_ui '^Cửa hàng[|]' 20" 3

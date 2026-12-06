@@ -86,11 +86,14 @@ export class Crowd {
    */
   ceremony(secs: number): number {
     let n = 0;
+    // chừa lại 2 bồ đoàn để người chơi luôn ngồi cùng được; ai không có chỗ thì đứng lễ tại chỗ
+    let seats = Math.max(0, this.free('cushion').length - 2);
     for (const a of this.agents) {
       if (a.kind !== 'npc') continue;
       const b = this.brains.get(a.id);
       if (!b || a.pose === 'walk' || b.held) continue;
-      b.tasks.unshift({ k: 'pose', pose: 'sit', secs }, { k: 'pose', pose: 'bow', secs: 0 });
+      if (seats-- > 0) b.tasks.unshift({ k: 'pose', pose: 'sit', secs }, { k: 'pose', pose: 'bow', secs: 0 });
+      else b.tasks.unshift({ k: 'pose', pose: 'bow', secs: 6 });
       b.wait = this.rng.range(0, 1.5);
       n++;
     }

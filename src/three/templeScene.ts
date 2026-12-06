@@ -199,15 +199,14 @@ export async function createTempleScene(
   const skyTop = mixHex(P.skyTop, NIGHT.skyTop, nt);
   const skyBottom = mixHex(mixHex(P.skyBottom, DUSK.skyBottom, day.dusk * 0.55), NIGHT.skyBottom, nt);
   const sunDir = addLights(engine.scene, engine.quality, {
-    skyColor: mixHex(skyTop, NIGHT.hemiSky, nt * 0.5), groundColor: P.ground,
+    skyColor: mixHex(P.skyTop, NIGHT.hemiSky, nt * 0.6), groundColor: P.ground,
     sunColor: mixHex(mixHex(style.sun.color, DUSK.sun, day.dusk * 0.7), NIGHT.sun, nt),
-    intensity: style.sun.intensity * (1 - nt * 0.7),
+    intensity: style.sun.intensity * (1 - nt * 0.5), // trăng sáng: vẫn đủ thấy đường đi trên điện thoại
     elev: style.sun.elev * (1 - day.dusk * 0.55), azim: style.sun.azim, radius,
   });
   addSky(engine.scene, skyTop, skyBottom, sunDir, mixHex(P.fog, NIGHT.fog, nt), style.fogDensity * (1 + nt * 0.4));
   {
     engine.scene.traverse((o) => {
-      if ((o as THREE.HemisphereLight).isHemisphereLight) (o as THREE.HemisphereLight).intensity *= 1 - nt * 0.45;
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m && !Array.isArray(m) && m.emissiveIntensity > 0 && m.emissive && m.emissive.getHex() !== 0) {
         // vật liệu dùng chung giữa các chùa ⇒ nhân từ giá trị gốc, không cộng dồn
