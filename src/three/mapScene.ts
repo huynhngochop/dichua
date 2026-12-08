@@ -36,7 +36,7 @@ const SIZE_SCALE = [0.3, 0.38, 0.5];
 
 /** Bản đồ 3D của một tông: đảo địa hình + mô hình thu nhỏ từng chùa (lớn nhỏ theo quy mô). */
 export function createMapScene(engine: EngineHost, styleKey: string, temples: MapTemple[]): MapScene {
-  const kit = new Kit({ noEnv: !engine.scene.environment });
+  const kit = new Kit({ noEnv: !engine.scene.environment, cheap: engine.quality.tier === 'low' });
   const base = STYLES[styleKey] ?? STYLES['bac-tong'];
   const P = base.palette;
   const rng = createRng('map:' + styleKey);

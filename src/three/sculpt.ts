@@ -442,7 +442,7 @@ export interface SculptStore {
   get(key: string): Sculpted | null;
   put(key: string, s: Sculpted): void;
 }
-export const SCULPT_VERSION = 'v1';
+export const SCULPT_VERSION = 'v2';
 let store: SculptStore | null = null;
 export function setSculptStore(s: SculptStore | null): void {
   store = s;
@@ -488,7 +488,8 @@ export function standingBody(pose: 'guanyin' | 'ksitigarbha', low: boolean): Scu
 export function sculptedHead(high: boolean): Sculpted {
   return cached(`head-${high ? 'hi' : 'lo'}`, () => {
     const f = headSDF();
-    return bakeAO(f, surfaceNets(f, [-0.5, -0.62, -0.5], [0.5, 0.56, 0.56], high ? 0.016 : 0.022), 0.02, 1.4);
+    // lite 0.03 ≈ 9k tam giác, cao 0.02 ≈ 21k (trước 0.022 / 0.016 ⇒ 17k / 33k, nặng hơn cả thân tượng)
+    return bakeAO(f, surfaceNets(f, [-0.5, -0.62, -0.5], [0.5, 0.56, 0.56], high ? 0.02 : 0.03), 0.02, 1.4);
   });
 }
 

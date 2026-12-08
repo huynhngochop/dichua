@@ -53,8 +53,9 @@ export function blendJoints(cur: Joints, target: Joints, dt: number, rate = 12):
   return cur;
 }
 
-export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, carry?: Carry): Joints {
-  const j: Joints = { ...NEUTRAL };
+/** `out` (tuỳ chọn): ghi đè vào object có sẵn — vòng vẽ mỗi khung dùng lại 1 object, không tạo rác. */
+export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, carry?: Carry, out?: Joints): Joints {
+  const j: Joints = out ? Object.assign(out, NEUTRAL) : { ...NEUTRAL };
   const breath = Math.sin(t * 1.7) * 0.015;
   switch (pose) {
     case 'walk': {

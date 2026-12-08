@@ -30,24 +30,44 @@ export type LeafShape = 'broad' | 'needle' | 'bamboo' | 'palm' | 'heart' | 'smal
  */
 const TEX_CACHE = new Map<string, THREE.Texture>();
 
+type Listenable = { addEventListener?: (t: string, f: () => void) => void; removeEventListener?: (t: string, f: () => void) => void };
+
 export class Kit {
   /**
    * Không có bản đồ phản chiếu môi trường (GPU điện thoại không render được texture số thực):
    * kim loại 100% sẽ đen sì ⇒ vàng/đồng chuyển sang ít kim loại + tự phát sáng nhẹ để vẫn óng ánh.
    */
   readonly noEnv: boolean;
-  constructor(o: { noEnv?: boolean } = {}) {
+  /**
+   * Máy yếu: bề mặt thường (tường, mái, sân, cây, người) dùng Lambert — tính sáng mỗi điểm ảnh rẻ hơn PBR nhiều lần.
+   * Vàng / đồng / kim loại (tượng) vẫn PBR để giữ ánh óng. Lambert có đủ thuộc tính mà code dùng
+   * (color, map, emissive, opacity, vertexColors, flatShading, alphaTest) nên trả về chung kiểu.
+   */
+  readonly cheap: boolean;
+  constructor(o: { noEnv?: boolean; cheap?: boolean } = {}) {
     this.noEnv = !!o.noEnv;
+    this.cheap = !!o.cheap;
   }
   private mats = new Map<string, THREE.Material>();
   private texs = new Map<string, THREE.Texture>();
-  private extra: { dispose(): void }[] = [];
+  /** Tài nguyên cần giải phóng + hàm nghe 'dispose' của nó (gỡ ra khi Kit bị huỷ để không giữ Kit cũ trong bộ nhớ). */
+  private extra = new Map<{ dispose(): void }, (() => void) | null>();
 
   std(color: number, o: MatOpts = {}): THREE.MeshStandardMaterial {
     const key = JSON.stringify([color, o]);
     let m = this.mats.get(key) as THREE.MeshStandardMaterial | undefined;
     if (!m) {
-      m = new THREE.MeshStandardMaterial({
+      const lambert = this.cheap && (o.metal ?? 0) < 0.2;
+      m = lambert
+        ? (new THREE.MeshLambertMaterial({
+            color,
+            side: o.side ?? THREE.FrontSide,
+            transparent: o.transparent ?? false,
+            opacity: o.opacity ?? 1,
+            flatShading: o.flat ?? false,
+            vertexColors: o.vcolor ?? false,
+          }) as unknown as THREE.MeshStandardMaterial)
+        : new THREE.MeshStandardMaterial({
         color,
         roughness: o.rough ?? 0.85,
         metalness: o.metal ?? 0,
@@ -65,7 +85,7 @@ export class Kit {
         const t = this.texture(o.map).clone();
         t.repeat.set(o.repeat ?? 1, o.repeat ?? 1);
         t.needsUpdate = true;
-        this.extra.push(t);
+        this.extra.set(t, null);
         m.map = t;
       }
       this.mats.set(key, m);
@@ -112,8 +132,8 @@ export class Kit {
     const t = surf.toTexture();
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
-    this.extra.push(t);
-    m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.2 });
+    this.extra.set(t, null);
+    m = this.cheap ? (new THREE.MeshLambertMaterial({ map: t }) as unknown as THREE.MeshStandardMaterial) : new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.2 });
     this.mats.set(key, m);
     return m;
   }
@@ -127,7 +147,9 @@ export class Kit {
     const key = 'foliage:' + shape + color;
     let m = this.mats.get(key) as THREE.MeshStandardMaterial | undefined;
     if (m) return m;
-    m = new THREE.MeshStandardMaterial({ color, map: this.texture('leaf-' + shape), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true });
+    m = this.cheap
+      ? (new THREE.MeshLambertMaterial({ color, map: this.texture('leaf-' + shape), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }) as unknown as THREE.MeshStandardMaterial)
+      : new THREE.MeshStandardMaterial({ color, map: this.texture('leaf-' + shape), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true });
     this.mats.set(key, m);
     return m;
   }
@@ -138,17 +160,31 @@ export class Kit {
   }
 
   track<T extends { dispose(): void }>(r: T): T {
-    this.extra.push(r);
+    if (this.extra.has(r)) return r;
+    // hình học đã gộp (optimizeStatic) bị dispose sớm ⇒ bỏ khỏi danh sách để mảng đỉnh gốc được thu hồi ngay
+    const ev = r as unknown as Listenable;
+    if (ev.addEventListener) {
+      const f = () => {
+        ev.removeEventListener?.('dispose', f);
+        this.extra.delete(r);
+      };
+      ev.addEventListener('dispose', f);
+      this.extra.set(r, f);
+    } else this.extra.set(r, null);
     return r;
   }
 
   dispose(): void {
     this.mats.forEach((m) => m.dispose());
     this.texs.forEach((t) => t.dispose());
-    this.extra.forEach((e) => e.dispose());
+    const list = [...this.extra];
+    this.extra.clear();
+    for (const [r, f] of list) {
+      if (f) (r as unknown as Listenable).removeEventListener?.('dispose', f);
+      r.dispose();
+    }
     this.mats.clear();
     this.texs.clear();
-    this.extra = [];
   }
 
   private texture(kind: string): THREE.Texture {

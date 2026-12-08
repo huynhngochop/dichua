@@ -255,6 +255,11 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     };
   }, [ceremony, chanting, meditate]);
 
+  // Có bảng che nửa màn hình / đang ngồi yên: vẽ 30 khung/giây là đủ mượt, đỡ nóng máy
+  useEffect(() => {
+    engineRef.current?.setFpsCap(chanting || meditate || sheet ? 30 : 60);
+  }, [chanting, meditate, sheet, ready]);
+
   // bước chân: tắt khi đang tụng / thiền (đã có tiếng riêng)
   useEffect(() => {
     soundOn.current = !chanting && !meditate;
@@ -420,7 +425,15 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       setTargets(null);
       return;
     }
-    const id = setInterval(() => setTargets(sceneRef.current?.altarTargets() ?? null), 150);
+    let last = '';
+    const id = setInterval(() => {
+      const t = sceneRef.current?.altarTargets() ?? null;
+      const key = JSON.stringify(t); // chỉ vẽ lại khi các ô tròn thực sự dịch chuyển
+      if (key !== last) {
+        last = key;
+        setTargets(t);
+      }
+    }, 150);
     return () => clearInterval(id);
   }, [holding, busy]);
 

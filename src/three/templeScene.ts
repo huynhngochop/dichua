@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { addLights, addSky, type EngineHost, type View } from './engine';
-import { DUSK, NIGHT, dayPhase, mixHex } from './scene/daylight';
+import type { EngineHost, View } from './engine';
+import { applyDaylight } from './scene/lighting';
 import { Kit } from './kit';
 import { createRng } from '../lib/rng';
 import { resolveStyle, type StyleOverrides } from './styles';
@@ -151,7 +151,7 @@ export async function createTempleScene(
     await tick();
   };
   await progress(0.05, 'Dựng chánh điện');
-  const kit = new Kit({ noEnv: !engine.scene.environment });
+  const kit = new Kit({ noEnv: !engine.scene.environment, cheap: engine.quality.tier === 'low' });
   const style = resolveStyle(t.style, t);
   const nav = new NavRecorder();
   const low = engine.quality.tier === 'low';
@@ -170,6 +170,11 @@ export async function createTempleScene(
 
   const root = new THREE.Group();
   engine.scene.add(root);
+  // 2 vùng gộp riêng: trong chánh điện nhìn vào bàn thờ thì ẩn cả vùng sân (bớt hàng chục draw + hàng chục nghìn tam giác),
+  // ngoài sân thì frustum culling loại được khối điện khi quay lưng lại.
+  const hallRoot = new THREE.Group();
+  const yardRoot = new THREE.Group();
+  root.add(hallRoot, yardRoot);
   const smoke = new Smoke(ctx);
   engine.scene.add(smoke.points);
 
@@ -183,39 +188,20 @@ export async function createTempleScene(
     Tl = t;
   };
   const hallZ = -(8 + style.size * 3);
-  const hall = buildHall(root, interiorCtx, smoke, 0, hallZ);
+  const hall = buildHall(hallRoot, interiorCtx, smoke, 0, hallZ);
   mark('điện');
   await progress(0.4, 'Bày sân vườn, cây cối');
-  const garden = buildGarden(root, ctx, hall, hallZ);
-  if (opts.festive) addFestiveLanterns(root, ctx, hall.front + 2, garden.gateZ - 1); // ngày lễ: giăng đèn lồng
+  const garden = buildGarden(yardRoot, ctx, hall, hallZ);
+  if (opts.festive) addFestiveLanterns(yardRoot, ctx, hall.front + 2, garden.gateZ - 1); // ngày lễ: giăng đèn lồng
   mark('sân');
   await progress(0.65, 'Sắp đặt cảnh');
 
-  const P = style.palette;
   const radius = Math.max(garden.groundR * 0.55, 40);
-  // ánh sáng theo giờ thật: đêm trời xanh thẫm + đèn lồng sáng, sáng sớm / chiều tà nắng cam thấp
-  const day = dayPhase(opts.hour ?? new Date().getHours() + new Date().getMinutes() / 60);
-  const nt = day.night;
-  const skyTop = mixHex(P.skyTop, NIGHT.skyTop, nt);
-  const skyBottom = mixHex(mixHex(P.skyBottom, DUSK.skyBottom, day.dusk * 0.55), NIGHT.skyBottom, nt);
-  const sunDir = addLights(engine.scene, engine.quality, {
-    skyColor: mixHex(P.skyTop, NIGHT.hemiSky, nt * 0.6), groundColor: P.ground,
-    sunColor: mixHex(mixHex(style.sun.color, DUSK.sun, day.dusk * 0.7), NIGHT.sun, nt),
-    intensity: style.sun.intensity * (1 - nt * 0.5), // trăng sáng: vẫn đủ thấy đường đi trên điện thoại
-    elev: style.sun.elev * (1 - day.dusk * 0.55), azim: style.sun.azim, radius,
-  });
-  addSky(engine.scene, skyTop, skyBottom, sunDir, mixHex(P.fog, NIGHT.fog, nt), style.fogDensity * (1 + nt * 0.4));
-  {
-    engine.scene.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m && !Array.isArray(m) && m.emissiveIntensity > 0 && m.emissive && m.emissive.getHex() !== 0) {
-        // vật liệu dùng chung giữa các chùa ⇒ nhân từ giá trị gốc, không cộng dồn
-        m.userData.baseEmissive ??= m.emissiveIntensity;
-        m.emissiveIntensity = m.userData.baseEmissive * (1 + nt * 1.6);
-      }
-    });
-  }
-  const stats = optimizeStatic(root);
+  // ánh sáng theo giờ thật (đêm trăng, bình minh / hoàng hôn) — scene/lighting.ts
+  const day = applyDaylight(engine, style, radius, opts.hour);
+  const sh = optimizeStatic(hallRoot);
+  const sy = optimizeStatic(yardRoot);
+  const stats = { before: sh.before + sy.before, after: sh.after + sy.after };
   mark('gộp');
   await progress(0.8, 'Mở lối đi, đón khách');
 
@@ -358,6 +344,7 @@ export async function createTempleScene(
 
   // ───── Cập nhật mỗi khung hình ─────
   const head = new THREE.Vector3();
+  const tmpV = new THREE.Vector3();
   const input = { f: 0, r: 0 };
   const lastSent = { x: 0, z: 0, yaw: 0, pose: 'idle' as Pose };
   const updaters = ctx.updaters;
@@ -395,6 +382,9 @@ export async function createTempleScene(
       }
     }
     view.update(crowd.agents, time);
+    // ẩn vùng sân khi camera ở trong điện và nhìn vào trong (cửa ở sau lưng ⇒ sân không lọt vào khung hình)
+    const cp = engine.camera.position;
+    yardRoot.visible = !(inHall(cp.x, cp.z) && c.target.z - cp.z < -0.3 && Math.abs(c.target.x - cp.x) < Math.abs(c.target.z - cp.z) * 1.2);
     updateDoors(hall.doors, crowd.agents, dt);
     if (tapT >= 0) {
       tapT += dt;
@@ -419,8 +409,7 @@ export async function createTempleScene(
     if (player) {
       if (following) {
         head.set(player.x, player.y + 1.45, player.z);
-        const d = head.clone().sub(c.target);
-        engine.camera.position.add(d);
+        engine.camera.position.add(tmpV.subVectors(head, c.target));
         c.target.copy(head);
         // trong chánh điện: camera không lọt ra sau tượng / xuyên tường (màn đen)
         if (inHall(player.x, player.z)) keepInHall(engine.camera.position);

@@ -185,6 +185,7 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
   };
   const put = (b: Bind, i: number, m: THREE.Matrix4 | null) => byBind[b].setMatrixAt(i, m ?? ZERO);
   const smooth = new Map<number, { id: string; J: Joints; t: number }>();
+  const scratchJ = {} as Joints;
 
   return {
     setLook(id, a) {
@@ -210,7 +211,7 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         const s = slots.get(a.id);
         const look = looks.get(a.id);
         if (s === undefined || !look) continue;
-        const target = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3, a.carry);
+        const target = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3, a.carry, scratchJ);
         // tư thế hiển thị đuổi theo tư thế đích (chuyển mượt khi đổi tư thế)
         let sm = smooth.get(s);
         if (!sm || sm.id !== a.id) {

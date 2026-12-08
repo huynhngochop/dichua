@@ -44,13 +44,14 @@ export interface HeadOpts {
 /** Gắn đầu tượng vào `parent`. `size` = chiều cao đầu (đơn vị của parent). */
 export function addSculptedHead(parent: THREE.Object3D, ctx: BuildCtx, mat: THREE.Material, x: number, y: number, z: number, size: number, o: HeadOpts): THREE.Group {
   const { kit } = ctx;
-  const high = ctx.lod !== 'low';
+  // máy yếu (lite): tóc xoắn / nhục kế / búi tóc ít đa giác hơn — đầu tượng nhỏ trên màn hình, khác biệt khó thấy
+  const high = ctx.lod !== 'low' && !ctx.lite;
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.scale.setScalar(size);
   parent.add(g);
   // mặt, tai dài có dái tai, cổ: một khối điêu khắc liền
-  mesh(g, kit.track(headGeometry(high && !ctx.lite)), o.aoMat ?? mat);
+  mesh(g, kit.track(headGeometry(high)), o.aoMat ?? mat);
 
   // Bạch hào
   if (o.urna) mesh(g, kit.track(new THREE.SphereGeometry(0.02, 8, 6)), mat, 0, 0.115, 0.405, { shadow: false });
@@ -68,7 +69,7 @@ export function addSculptedHead(parent: THREE.Object3D, ctx: BuildCtx, mat: THRE
   // Tóc xoắn ốc: rải đều trên da đầu trên đường chân tóc (+ phủ nhục kế)
   if (o.curls) {
     const pts: THREE.Vector3[] = [];
-    const N = high ? 900 : 260;
+    const N = high ? 600 : 220;
     const golden = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < N; i++) {
       const yy = 1 - (i / (N - 1)) * 2;
@@ -81,7 +82,7 @@ export function addSculptedHead(parent: THREE.Object3D, ctx: BuildCtx, mat: THRE
       pts.push(new THREE.Vector3(n.x * RX, CY + n.y * RY, CZ + n.z * RZ).addScaledVector(n, 0.016));
     }
     if (o.ushnisha !== 'none') {
-      const M = high ? 220 : 70;
+      const M = high ? 150 : 56;
       for (let i = 0; i < M; i++) {
         const yy = 1 - (i / (M - 1));
         const r = Math.sqrt(1 - yy * yy);
@@ -90,11 +91,12 @@ export function addSculptedHead(parent: THREE.Object3D, ctx: BuildCtx, mat: THRE
         pts.push(new THREE.Vector3(n.x * 0.25, 0.42 + n.y * 0.225, -0.04 + n.z * 0.25).addScaledVector(n, 0.015));
       }
     }
-    const curl = new THREE.InstancedMesh(kit.track(new THREE.SphereGeometry(1, high ? 7 : 5, high ? 5 : 4)), mat, pts.length);
+    // khối 20 mặt (thay cầu 7×5 = 56 mặt): lọn tóc chỉ vài mm trên màn hình, mỗi đầu Phật có hàng trăm lọn
+    const curl = new THREE.InstancedMesh(kit.track(new THREE.IcosahedronGeometry(1, 0)), mat, pts.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
-    const s = new THREE.Vector3(0.034, 0.024, 0.034);
+    const s = new THREE.Vector3(high ? 0.038 : 0.04, 0.026, high ? 0.038 : 0.04); // ít lọn hơn ⇒ lọn to hơn chút, vẫn phủ kín
     pts.forEach((p, i) => {
       q.setFromUnitVectors(up, p.clone().normalize());
       m.compose(p, q, s);

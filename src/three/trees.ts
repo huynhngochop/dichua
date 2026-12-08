@@ -204,9 +204,19 @@ function shadeLeaves(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   return geo;
 }
 
+/**
+ * Khuôn cây dựng một lần mỗi phiên (cùng hạt giống ⇒ cùng hình), các chùa sau dùng lại.
+ * Rời chùa, Kit.dispose() chỉ giải phóng bản trên GPU; three tự tải lên lại từ mảng đỉnh còn giữ.
+ */
+const TEMPLATES = new Map<string, Template>();
 export function template(kind: TreeKind, low: boolean): Template {
-  const t = templateRaw(kind, low);
-  t.leaves = shadeLeaves(t.leaves);
+  const key = kind + (low ? ':lo' : ':hi');
+  let t = TEMPLATES.get(key);
+  if (!t) {
+    t = templateRaw(kind, low);
+    t.leaves = shadeLeaves(t.leaves);
+    TEMPLATES.set(key, t);
+  }
   return t;
 }
 

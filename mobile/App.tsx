@@ -26,13 +26,14 @@ import { TempleScreen } from './app/screens/TempleScreen';
 import { ChantScreen } from './app/screens/ChantScreen';
 import { MeditateScreen } from './app/screens/MeditateScreen';
 import { SourcesScreen } from './app/screens/SourcesScreen';
-import { sculptStore } from './app/gl/sculptStore';
+import { pruneSculptFiles, sculptStore } from './app/gl/sculptStore';
 import { setSculptStore, warmSculptJobs } from '../src/three/sculpt';
 
 // Texture dựng bằng code (ngói, gỗ, hoành phi) vẽ bằng Skia thay cho <canvas> của web.
 setSurfaceFactory(skiaSurfaceFactory);
 // Khối tượng điêu khắc lưu ra file: chỉ tính một lần, các lần mở chùa sau đọc lại
 setSculptStore(sculptStore);
+setTimeout(pruneSculptFiles, 4000); // dọn file cũ sau khi app đã mở xong
 
 type Overlay =
   | { kind: 'temple'; temple: Temple; sect: Sect }

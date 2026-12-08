@@ -1,4 +1,5 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
+import { SCULPT_VERSION } from '../../../src/three/sculpt';
 import type { Sculpted, SculptStore } from '../../../src/three/sculpt';
 
 /**
@@ -64,3 +65,15 @@ export const sculptStore: SculptStore = {
     f.write(new Uint8Array(buf));
   },
 };
+
+/** Xoá file khối tượng của phiên bản cũ (đổi độ phân giải ⇒ đổi SCULPT_VERSION): không để rác chiếm bộ nhớ máy. */
+export function pruneSculptFiles(): void {
+  try {
+    const keep = `sculpt-${SCULPT_VERSION}-`;
+    for (const e of new Directory(Paths.document).list()) {
+      if (e instanceof File && e.name.startsWith('sculpt-') && !e.name.startsWith(keep)) e.delete();
+    }
+  } catch {
+    // không liệt kê / xoá được: bỏ qua, chỉ tốn chút dung lượng
+  }
+}

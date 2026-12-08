@@ -5,8 +5,11 @@ function isDynamic(o: THREE.Object3D, root: THREE.Object3D): boolean {
   return false;
 }
 
-/** Khối đủ lớn (tượng điêu khắc…) thì để riêng: gộp chỉ tốn công chép mà không bớt được draw call đáng kể. */
-const BIG = 6000;
+/**
+ * Khối lớn hơn ngưỡng thì để riêng. Mặc định 20 000 đỉnh: tượng điêu khắc (6–9 nghìn đỉnh) cùng vật liệu vẫn gộp
+ * ⇒ 3 tượng Tam Thế + đầu = 1 draw thay vì 6 (mỗi draw trên expo-gl là hàng chục lệnh qua cầu JSI).
+ */
+const BIG = 20000;
 
 interface Part {
   geo: THREE.BufferGeometry;
@@ -21,10 +24,10 @@ interface Part {
  * nhân ma trận (không clone, không toNonIndexed, không mergeGeometries) ⇒ nhanh hơn nhiều lần trên Hermes.
  * Trả về số draw call trước/sau để debug.
  */
-export function optimizeStatic(root: THREE.Object3D): { before: number; after: number } {
+export function optimizeStatic(root: THREE.Object3D, big = BIG): { before: number; after: number } {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const buckets = new Map<string, { mat: THREE.Material; cast: boolean; color: boolean; parts: Part[]; verts: number }>();
+  const buckets = new Map<string, { mat: THREE.Material; cast: boolean; color: boolean; parts: Part[]; verts: number; idx: number }>();
   const victims: THREE.Mesh[] = [];
   let before = 0;
 
@@ -38,15 +41,16 @@ export function optimizeStatic(root: THREE.Object3D): { before: number; after: n
     const g = m.geometry;
     const pos = g.attributes.position;
     if (!pos) return;
-    const verts = g.index ? g.index.count : pos.count;
-    if (verts > BIG) return;
+    const verts = pos.count;
+    if (verts > big) return;
     const color = !!(mat as THREE.MeshStandardMaterial).vertexColors && !!g.attributes.color;
     const key = mat.uuid + (m.castShadow ? ':c' : ':n');
     let b = buckets.get(key);
-    if (!b) buckets.set(key, (b = { mat, cast: m.castShadow, color, parts: [], verts: 0 }));
+    if (!b) buckets.set(key, (b = { mat, cast: m.castShadow, color, parts: [], verts: 0, idx: 0 }));
     if (b.color !== color) return; // lẫn có / không màu đỉnh: để riêng cho an toàn
     b.parts.push({ geo: g, m: new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld) });
     b.verts += verts;
+    b.idx += g.index ? g.index.count : verts;
     victims.push(m);
   });
 
@@ -63,46 +67,49 @@ export function optimizeStatic(root: THREE.Object3D): { before: number; after: n
     const N = new Float32Array(b.verts * 3);
     const U = new Float32Array(b.verts * 2);
     const C = b.color ? new Float32Array(b.verts * 3) : null;
+    // giữ chỉ số (indexed): mỗi đỉnh chỉ biến đổi 1 lần, GPU dùng lại kết quả đỉnh ⇒ gộp nhanh hơn 3–6 lần,
+    // ít bộ nhớ hơn và ít việc cho vertex shader hơn so với trải phẳng từng tam giác
+    const I = b.verts > 65535 ? new Uint32Array(b.idx) : new Uint16Array(b.idx);
     let o = 0;
+    let io = 0;
     for (const { geo, m } of b.parts) {
       const pa = geo.attributes.position.array as ArrayLike<number>;
       const na = geo.attributes.normal?.array as ArrayLike<number> | undefined;
       const ua = geo.attributes.uv?.array as ArrayLike<number> | undefined;
       const ca = C ? (geo.attributes.color.array as ArrayLike<number>) : null;
       const idx = geo.index?.array as ArrayLike<number> | undefined;
-      const n = idx ? idx.length : pa.length / 3;
+      const nv = geo.attributes.position.count;
       e.set(m.elements);
       nm.getNormalMatrix(m);
       const q = nm.elements;
-      for (let i = 0; i < n; i++, o++) {
-        const v = idx ? idx[i] : i;
+      const e0 = e[0], e1 = e[1], e2 = e[2], e4 = e[4], e5 = e[5], e6 = e[6], e8 = e[8], e9 = e[9], e10 = e[10], e12 = e[12], e13 = e[13], e14 = e[14];
+      const q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3], q4 = q[4], q5 = q[5], q6 = q[6], q7 = q[7], q8 = q[8];
+      for (let v = 0; v < nv; v++) {
+        const k = (o + v) * 3;
         const x = pa[v * 3], y = pa[v * 3 + 1], z = pa[v * 3 + 2];
-        P[o * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
-        P[o * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-        P[o * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        P[k] = e0 * x + e4 * y + e8 * z + e12;
+        P[k + 1] = e1 * x + e5 * y + e9 * z + e13;
+        P[k + 2] = e2 * x + e6 * y + e10 * z + e14;
         if (na) {
           const a = na[v * 3], c = na[v * 3 + 1], d = na[v * 3 + 2];
-          let nx = q[0] * a + q[3] * c + q[6] * d;
-          let ny = q[1] * a + q[4] * c + q[7] * d;
-          let nz = q[2] * a + q[5] * c + q[8] * d;
-          const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-          nx /= l;
-          ny /= l;
-          nz /= l;
-          N[o * 3] = nx;
-          N[o * 3 + 1] = ny;
-          N[o * 3 + 2] = nz;
+          const nx = q0 * a + q3 * c + q6 * d;
+          const ny = q1 * a + q4 * c + q7 * d;
+          const nz = q2 * a + q5 * c + q8 * d;
+          const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+          N[k] = nx * l;
+          N[k + 1] = ny * l;
+          N[k + 2] = nz * l;
         }
-        if (ua) {
-          U[o * 2] = ua[v * 2];
-          U[o * 2 + 1] = ua[v * 2 + 1];
-        }
-        if (C && ca) {
-          C[o * 3] = ca[v * 3];
-          C[o * 3 + 1] = ca[v * 3 + 1];
-          C[o * 3 + 2] = ca[v * 3 + 2];
+        if (ca && C) {
+          C[k] = ca[v * 3];
+          C[k + 1] = ca[v * 3 + 1];
+          C[k + 2] = ca[v * 3 + 2];
         }
       }
+      if (ua) U.set(ua as Float32Array, o * 2);
+      if (idx) for (let i = 0; i < idx.length; i++) I[io++] = idx[i] + o;
+      else for (let i = 0; i < nv; i++) I[io++] = i + o;
+      o += nv;
       if (!disposed.has(geo)) {
         disposed.add(geo);
       }
@@ -112,6 +119,7 @@ export function optimizeStatic(root: THREE.Object3D): { before: number; after: n
     merged.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     merged.setAttribute('uv', new THREE.BufferAttribute(U, 2));
     if (C) merged.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    merged.setIndex(new THREE.BufferAttribute(I, 1));
     merged.computeBoundingSphere();
     const mesh = new THREE.Mesh(merged, b.mat);
     mesh.castShadow = b.cast;
