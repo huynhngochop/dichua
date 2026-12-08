@@ -75,3 +75,28 @@ test('migration: mọi bảng public đều bật RLS', () => {
   const tables = [...sql.matchAll(/create table public\.(\w+)/g)].map((m) => m[1]);
   for (const t of tables) assert.match(sql, new RegExp(`alter table public\\.${t}\\s+enable row level security`), `bảng ${t} chưa bật RLS`);
 });
+
+test('Ánh sáng theo giờ: đêm / ngày / giờ vàng', async () => {
+  const { dayPhase, mixHex } = await import('../src/three/scene/daylight.ts');
+  assert.equal(dayPhase(2).night, 1);
+  assert.equal(dayPhase(12).night, 0);
+  assert.equal(dayPhase(22).label, 'Ban đêm');
+  assert.equal(dayPhase(12).label, 'Ban ngày');
+  assert.ok(dayPhase(18).dusk > 0.9 && dayPhase(6).dusk > 0.9, 'bình minh / hoàng hôn là giờ vàng');
+  assert.ok(dayPhase(18.5).night > 0 && dayPhase(18.5).night < 1, 'chạng vạng chuyển dần');
+  assert.equal(mixHex(0x000000, 0xffffff, 0.5), 0x808080);
+});
+
+test('Ngày lành: rằm / mùng một trong 45 ngày tới luôn có', async () => {
+  const { upcomingHolyDays } = await import('../src/lib/lunar.ts');
+  const list = upcomingHolyDays(new Date(2026, 11, 6), 45);
+  assert.ok(list.length >= 2, 'ít nhất một rằm và một mùng một');
+  assert.ok(list.every((d) => d.lunar.day === 1 || d.lunar.day === 15 || d.name.length > 0));
+});
+
+test('Lời thầy nhắc và giờ công phu', async () => {
+  const { TEACHINGS, teachingFor, isChantHour } = await import('../src/data/teachings.ts');
+  assert.ok(TEACHINGS.length >= 10 && TEACHINGS.every((t) => t.length > 10 && t.length < 140));
+  assert.equal(teachingFor(-1), TEACHINGS[TEACHINGS.length - 1]);
+  assert.ok(isChantHour(4.5) && isChantHour(17) && !isChantHour(12) && !isChantHour(19));
+});

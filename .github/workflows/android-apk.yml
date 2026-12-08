@@ -1,0 +1,145 @@
+name: Android APK
+
+# Build APK cài thử cho app di động. Chạy khi đổi code app / code dùng chung, hoặc bấm tay (Run workflow).
+# Secrets tuỳ chọn (Settings → Secrets → Actions):
+#   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY  — dùng chung tài khoản với web (trống ⇒ chạy cục bộ)
+#   ADMOB_ANDROID_APP_ID, EXPO_PUBLIC_ADMOB_BANNER_ANDROID  — quảng cáo thật (trống ⇒ mã thử của Google)
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD — ký bản phát hành
+#   (trống ⇒ ký bằng khoá debug: cài thử được, không đưa lên Google Play được)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/mobile-app]
+    paths: ['mobile/**', 'src/three/**', 'src/sim/**', 'src/lib/**', 'src/data/**', 'scripts/android-*', 'scripts/ui-find.py', 'scripts/shot-check.py', '.github/workflows/android-apk.yml']
+
+permissions:
+  contents: write # đăng APK lên trang Releases
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+      ADMOB_ANDROID_APP_ID: ${{ secrets.ADMOB_ANDROID_APP_ID }}
+      EXPO_PUBLIC_ADMOB_BANNER_ANDROID: ${{ secrets.EXPO_PUBLIC_ADMOB_BANNER_ANDROID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - run: npm install --no-audit --no-fund
+      - run: npx expo install --fix
+      - name: Phiên bản SDK quảng cáo
+        run: node -e "const p=require('react-native-google-mobile-ads/package.json');console.log(p.version, JSON.stringify(p.sdkVersions||{}))"
+      - name: Tạo mã native Android
+        run: npx expo prebuild --platform android --no-install
+      - name: Khoá ký bản phát hành (nếu có)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: node ../scripts/android-signing.mjs
+      - name: Tách APK theo loại chip
+        run: node ../scripts/android-abi-splits.mjs
+      - name: Build APK (arm64 + 32-bit cho điện thoại, x86_64 cho máy ảo)
+        working-directory: mobile/android
+        run: >-
+          ./gradlew assembleRelease --no-daemon
+          --init-script ../../scripts/android-kotlin-compat.gradle
+          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Dung lượng APK
+        run: |
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            APK="android/app/build/outputs/apk/release/app-$ABI-release.apk"
+            echo "APK $ABI: $(du -k "$APK" | cut -f1) KB" | tee -a "$GITHUB_STEP_SUMMARY"
+            mv "$APK" "dichua-${GITHUB_SHA::7}-$ABI.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dichua-apk
+          path: mobile/dichua-*.apk
+          retention-days: 14
+
+  smoke:
+    # Thử thật trên máy ảo Android: cài APK, mở app, chạm vài lần, đọc logcat.
+    # App chết khi mở ⇒ job đỏ và KHÔNG đăng bản lên Releases.
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dichua-apk
+          path: apk
+      - name: Bật KVM cho máy ảo
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Mở app trên máy ảo Android 14 (dịch lệnh ARM sang x86)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/android-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-logs
+          path: smoke/
+          retention-days: 7
+      - name: Lưu ảnh màn hình vào nhánh ci-smoke (xem lại được bằng git)
+        if: always()
+        run: |
+          mkdir -p /tmp/shots && cp smoke/*.png smoke/logcat.txt smoke/audio.txt /tmp/shots/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ci-smoke
+          git rm -rq --cached . && git clean -fdq -e smoke
+          cp /tmp/shots/* . 2>/dev/null || true
+          printf "Ảnh chụp bài thử trên máy ảo — %s (%s)\n" "$GITHUB_SHA" "$GITHUB_REF_NAME" > README.md
+          git add -A && git commit -qm "Bài thử máy ảo ${GITHUB_SHA::7}" && git push -fq origin ci-smoke
+
+  release:
+    needs: smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dichua-apk
+      - name: Đăng bản thử lên Releases (tải thẳng trên điện thoại)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="test-$(echo "$GITHUB_REF_NAME" | tr '/' '-')"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" dichua-*-arm64-v8a.apk dichua-*-armeabi-v7a.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Bản thử $(TZ=Asia/Ho_Chi_Minh date +'%d/%m/%Y %H:%M') · $GITHUB_REF_NAME · ${GITHUB_SHA::7}" \
+            --notes "APK cài thử, đã qua bài thử mở app trên máy ảo Android 14. Điện thoại đời mới tải bản arm64-v8a; máy phổ thông / Android Go (32-bit) tải bản armeabi-v7a — cài nhầm bản thì máy báo không tương thích. Mở file trên điện thoại → cho phép cài từ nguồn này → Cài đặt. Bản này dùng quảng cáo thử của Google và chưa ký bằng khoá thật nên chưa đưa lên Google Play được."

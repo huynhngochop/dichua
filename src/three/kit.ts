@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeSurface } from './surface';
 
 /**
  * Kho vật liệu + texture dùng chung cho một scene.
@@ -17,18 +18,56 @@ export interface MatOpts {
   transparent?: boolean;
   opacity?: number;
   flat?: boolean;
+  /** Dùng màu đỉnh (vertex color) — ví dụ bóng khuất nướng sẵn của tượng. */
+  vcolor?: boolean;
 }
 
+export type LeafShape = 'broad' | 'needle' | 'bamboo' | 'palm' | 'heart' | 'small';
+
+/**
+ * Texture vẽ thủ tục dùng chung giữa các lần vào chùa: chỉ vẽ một lần mỗi phiên (vẽ bằng Skia / canvas tốn công),
+ * Kit.dispose() chỉ giải phóng bản trên GPU; lần sau dùng lại three tự tải lên từ dữ liệu điểm ảnh còn giữ.
+ */
+const TEX_CACHE = new Map<string, THREE.Texture>();
+
+type Listenable = { addEventListener?: (t: string, f: () => void) => void; removeEventListener?: (t: string, f: () => void) => void };
+
 export class Kit {
+  /**
+   * Không có bản đồ phản chiếu môi trường (GPU điện thoại không render được texture số thực):
+   * kim loại 100% sẽ đen sì ⇒ vàng/đồng chuyển sang ít kim loại + tự phát sáng nhẹ để vẫn óng ánh.
+   */
+  readonly noEnv: boolean;
+  /**
+   * Máy yếu: bề mặt thường (tường, mái, sân, cây, người) dùng Lambert — tính sáng mỗi điểm ảnh rẻ hơn PBR nhiều lần.
+   * Vàng / đồng / kim loại (tượng) vẫn PBR để giữ ánh óng. Lambert có đủ thuộc tính mà code dùng
+   * (color, map, emissive, opacity, vertexColors, flatShading, alphaTest) nên trả về chung kiểu.
+   */
+  readonly cheap: boolean;
+  constructor(o: { noEnv?: boolean; cheap?: boolean } = {}) {
+    this.noEnv = !!o.noEnv;
+    this.cheap = !!o.cheap;
+  }
   private mats = new Map<string, THREE.Material>();
   private texs = new Map<string, THREE.Texture>();
-  private extra: { dispose(): void }[] = [];
+  /** Tài nguyên cần giải phóng + hàm nghe 'dispose' của nó (gỡ ra khi Kit bị huỷ để không giữ Kit cũ trong bộ nhớ). */
+  private extra = new Map<{ dispose(): void }, (() => void) | null>();
 
   std(color: number, o: MatOpts = {}): THREE.MeshStandardMaterial {
     const key = JSON.stringify([color, o]);
     let m = this.mats.get(key) as THREE.MeshStandardMaterial | undefined;
     if (!m) {
-      m = new THREE.MeshStandardMaterial({
+      const lambert = this.cheap && (o.metal ?? 0) < 0.2;
+      m = lambert
+        ? (new THREE.MeshLambertMaterial({
+            color,
+            side: o.side ?? THREE.FrontSide,
+            transparent: o.transparent ?? false,
+            opacity: o.opacity ?? 1,
+            flatShading: o.flat ?? false,
+            vertexColors: o.vcolor ?? false,
+          }) as unknown as THREE.MeshStandardMaterial)
+        : new THREE.MeshStandardMaterial({
         color,
         roughness: o.rough ?? 0.85,
         metalness: o.metal ?? 0,
@@ -36,6 +75,7 @@ export class Kit {
         transparent: o.transparent ?? false,
         opacity: o.opacity ?? 1,
         flatShading: o.flat ?? false,
+        vertexColors: o.vcolor ?? false,
       });
       if (o.emissive !== undefined) {
         m.emissive.setHex(o.emissive);
@@ -45,7 +85,7 @@ export class Kit {
         const t = this.texture(o.map).clone();
         t.repeat.set(o.repeat ?? 1, o.repeat ?? 1);
         t.needsUpdate = true;
-        this.extra.push(t);
+        this.extra.set(t, null);
         m.map = t;
       }
       this.mats.set(key, m);
@@ -53,12 +93,14 @@ export class Kit {
     return m;
   }
 
-  gold(shade = 0xd9a945, rough = 0.3): THREE.MeshStandardMaterial {
-    return this.std(shade, { metal: 1, rough });
+  gold(shade = 0xd9a945, rough = 0.3, vcolor = false): THREE.MeshStandardMaterial {
+    if (this.noEnv) return this.std(shade, { metal: 0.45, rough: Math.max(0.36, rough), emissive: shade, emissiveIntensity: 0.05, vcolor });
+    return this.std(shade, { metal: 1, rough, vcolor });
   }
 
-  bronze(): THREE.MeshStandardMaterial {
-    return this.std(0x7a5230, { metal: 0.85, rough: 0.45 });
+  bronze(vcolor = false): THREE.MeshStandardMaterial {
+    if (this.noEnv) return this.std(0x8a6038, { metal: 0.3, rough: 0.5, emissive: 0x3a2410, emissiveIntensity: 0.25, vcolor });
+    return this.std(0x7a5230, { metal: 0.85, rough: 0.45, vcolor });
   }
 
   glow(color: number, intensity = 2): THREE.MeshStandardMaterial {
@@ -70,10 +112,8 @@ export class Kit {
     const key = 'plaque:' + text + fg + bg;
     let m = this.mats.get(key) as THREE.MeshStandardMaterial | undefined;
     if (m) return m;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d')!;
+    const surf = makeSurface(w, h);
+    const g = surf.ctx;
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
     g.strokeStyle = fg;
@@ -89,11 +129,27 @@ export class Kit {
       g.font = `700 ${size}px "Noto Serif", "Times New Roman", serif`;
     }
     g.fillText(text, w / 2, h / 2 + 4);
-    const t = new THREE.CanvasTexture(c);
+    const t = surf.toTexture();
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
-    this.extra.push(t);
-    m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.2 });
+    this.extra.set(t, null);
+    m = this.cheap ? (new THREE.MeshLambertMaterial({ map: t }) as unknown as THREE.MeshStandardMaterial) : new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.2 });
+    this.mats.set(key, m);
+    return m;
+  }
+
+  /**
+   * Vật liệu tán lá: thẻ có hình nhiều chiếc lá (nền trong suốt, cắt bằng alphaTest), 2 mặt.
+   * `shape`: lá rộng (bồ đề, sứ), lá kim (thông, tùng), lá tre, tàu dừa/cau.
+   */
+  /** Lá cây: texture nhiều chiếc lá (nền trong suốt); màu đỉnh (vertex color) làm tối lòng tán, sáng ngọn. */
+  foliage(color: number, shape: LeafShape): THREE.MeshStandardMaterial {
+    const key = 'foliage:' + shape + color;
+    let m = this.mats.get(key) as THREE.MeshStandardMaterial | undefined;
+    if (m) return m;
+    m = this.cheap
+      ? (new THREE.MeshLambertMaterial({ color, map: this.texture('leaf-' + shape), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }) as unknown as THREE.MeshStandardMaterial)
+      : new THREE.MeshStandardMaterial({ color, map: this.texture('leaf-' + shape), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true });
     this.mats.set(key, m);
     return m;
   }
@@ -104,32 +160,49 @@ export class Kit {
   }
 
   track<T extends { dispose(): void }>(r: T): T {
-    this.extra.push(r);
+    if (this.extra.has(r)) return r;
+    // hình học đã gộp (optimizeStatic) bị dispose sớm ⇒ bỏ khỏi danh sách để mảng đỉnh gốc được thu hồi ngay
+    const ev = r as unknown as Listenable;
+    if (ev.addEventListener) {
+      const f = () => {
+        ev.removeEventListener?.('dispose', f);
+        this.extra.delete(r);
+      };
+      ev.addEventListener('dispose', f);
+      this.extra.set(r, f);
+    } else this.extra.set(r, null);
     return r;
   }
 
   dispose(): void {
     this.mats.forEach((m) => m.dispose());
     this.texs.forEach((t) => t.dispose());
-    this.extra.forEach((e) => e.dispose());
+    const list = [...this.extra];
+    this.extra.clear();
+    for (const [r, f] of list) {
+      if (f) (r as unknown as Listenable).removeEventListener?.('dispose', f);
+      r.dispose();
+    }
     this.mats.clear();
     this.texs.clear();
-    this.extra = [];
   }
 
   private texture(kind: string): THREE.Texture {
-    let t = this.texs.get(kind);
-    if (t) return t;
-    const S = kind === 'dot' ? 64 : 256;
-    const c = document.createElement('canvas');
-    c.width = c.height = S;
-    const g = c.getContext('2d')!;
-    paint(kind, g, S);
-    t = new THREE.CanvasTexture(c);
+    let t = this.texs.get(kind) ?? TEX_CACHE.get(kind);
+    if (t) {
+      this.texs.set(kind, t);
+      return t;
+    }
+    const S = kind === 'dot' ? 64 : kind.startsWith('leaf-') ? 256 : 256;
+    const surf = makeSurface(S, S);
+    paint(kind, surf.ctx, S);
+    t = surf.toTexture();
     t.colorSpace = kind === 'dot' ? THREE.NoColorSpace : THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (kind.startsWith('leaf-')) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    else t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     this.texs.set(kind, t);
+    TEX_CACHE.set(kind, t);
     return t;
   }
 }
@@ -143,6 +216,7 @@ function paint(kind: string, g: CanvasRenderingContext2D, S: number): void {
       g.fillRect(Math.random() * S, Math.random() * S, 2, 2);
     }
   };
+  if (kind.startsWith('leaf-')) return paintLeaves(kind.slice(5), g, S);
   switch (kind) {
     case 'dot': {
       const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
@@ -239,5 +313,101 @@ function paint(kind: string, g: CanvasRenderingContext2D, S: number): void {
       g.fillRect(0, 0, S, S);
       noise(35);
     }
+  }
+}
+
+/**
+ * Vẽ thẻ lá: nhiều chiếc lá xám-trắng (màu thật lấy từ vật liệu) trên nền trong suốt.
+ * Chỉ dùng moveTo / bezierCurveTo / lineTo / fill / stroke (bộ vẽ Skia của app cũng hỗ trợ).
+ */
+function paintLeaves(shape: string, g: CanvasRenderingContext2D, S: number): void {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const leaf = (cx: number, cy: number, len: number, wid: number, a: number, shade: number) => {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const P = (u: number, v: number): [number, number] => [cx + u * c - v * s, cy + u * s + v * c];
+    const v = Math.round(150 + shade * 105);
+    g.fillStyle = `rgba(${v},${v},${v},1)`;
+    g.beginPath();
+    g.moveTo(...P(0, 0));
+    g.bezierCurveTo(...P(len * 0.3, -wid), ...P(len * 0.75, -wid * 0.8), ...P(len, 0));
+    g.bezierCurveTo(...P(len * 0.75, wid * 0.8), ...P(len * 0.3, wid), ...P(0, 0));
+    g.fill();
+    // gân lá
+    const d = Math.round(v * 0.75);
+    g.strokeStyle = `rgba(${d},${d},${d},1)`;
+    g.lineWidth = Math.max(1, wid * 0.12);
+    g.beginPath();
+    g.moveTo(...P(0, 0));
+    g.lineTo(...P(len * 0.92, 0));
+    g.stroke();
+  };
+  if (shape === 'needle') {
+    for (let i = 0; i < 340; i++) {
+      const cx = S * (0.2 + rnd() * 0.6);
+      const cy = S * (0.2 + rnd() * 0.6);
+      const a = rnd() * Math.PI * 2;
+      const l = S * (0.12 + rnd() * 0.1);
+      const v = Math.round(150 + rnd() * 100);
+      g.strokeStyle = `rgba(${v},${v},${v},1)`;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l);
+      g.stroke();
+    }
+    return;
+  }
+  if (shape === 'palm') {
+    // 1 tàu lá: sống giữa dọc thẻ, lá chét xếp hai bên
+    g.strokeStyle = 'rgba(200,200,200,1)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(S / 2, S);
+    g.lineTo(S / 2, 0);
+    g.stroke();
+    for (let i = 0; i < 22; i++) {
+      const y = S * (0.04 + (i / 22) * 0.92);
+      const l = S * 0.46 * Math.sin(Math.PI * (0.15 + (i / 22) * 0.85));
+      for (const side of [-1, 1]) leaf(S / 2, y, l, S * 0.018, side < 0 ? Math.PI + 0.5 : -0.5, rnd());
+    }
+    return;
+  }
+  // Cụm lá tròn đầy (dày ở giữa, thưa dần ra mép) ⇒ mỗi thẻ là một chùm lá, nhìn xa liền thành tán
+  const heart = (cx: number, cy: number, len: number, a: number, shade: number) => {
+    // lá bồ đề: hình tim, đuôi lá dài nhọn
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const P = (u: number, v: number): [number, number] => [cx + u * c - v * s, cy + u * s + v * c];
+    const v = Math.round(140 + shade * 115);
+    g.fillStyle = `rgba(${v},${v},${v},1)`;
+    g.beginPath();
+    g.moveTo(...P(0, 0));
+    g.bezierCurveTo(...P(-len * 0.1, -len * 0.42), ...P(len * 0.45, -len * 0.5), ...P(len * 0.72, -len * 0.08));
+    g.lineTo(...P(len * 1.15, 0));
+    g.lineTo(...P(len * 0.72, len * 0.08));
+    g.bezierCurveTo(...P(len * 0.45, len * 0.5), ...P(-len * 0.1, len * 0.42), ...P(0, 0));
+    g.fill();
+    const d = Math.round(v * 0.78);
+    g.strokeStyle = `rgba(${d},${d},${d},1)`;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(...P(0.02 * len, 0));
+    g.lineTo(...P(len * 1.05, 0));
+    g.stroke();
+  };
+  const n = shape === 'bamboo' ? 40 : shape === 'small' ? 150 : shape === 'heart' ? 70 : 95;
+  for (let i = 0; i < n; i++) {
+    const rr = Math.sqrt(rnd()) * 0.42;
+    const aa = rnd() * Math.PI * 2;
+    const cx = S * (0.5 + Math.cos(aa) * rr);
+    const cy = S * (0.5 + Math.sin(aa) * rr);
+    const shade = Math.min(1, rnd() * 0.7 + (1 - rr / 0.42) * 0.3);
+    const ang = Math.atan2(cy - S / 2, cx - S / 2) + (rnd() - 0.5) * 1.6;
+    if (shape === 'heart') heart(cx, cy, S * (0.1 + rnd() * 0.04), ang, shade);
+    else if (shape === 'small') leaf(cx, cy, S * (0.05 + rnd() * 0.025), S * 0.022, ang, shade);
+    else if (shape === 'bamboo') leaf(cx, cy, S * (0.2 + rnd() * 0.1), S * 0.024, ang, shade);
+    else leaf(cx, cy, S * (0.085 + rnd() * 0.04), S * 0.034, ang, shade);
   }
 }

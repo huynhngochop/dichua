@@ -3,7 +3,7 @@
  * (chạy `node scripts/gen-shop-seed.mjs` để sinh supabase/seed_shop.sql).
  * Giá tính bằng điểm Liên Hoa (tiền ảo trong site).
  */
-export type ItemCategory = 'beads' | 'bracelet' | 'flower' | 'fruit' | 'lamp' | 'outfit';
+export type ItemCategory = 'beads' | 'bracelet' | 'flower' | 'fruit' | 'lamp' | 'outfit' | 'votive';
 
 export interface OutfitLook {
   top: number;
@@ -59,11 +59,19 @@ export const CATALOG: CatalogItem[] = [
   { id: 'den-sen', category: 'lamp', name: 'Đèn hoa sen', desc: 'Ngọn đèn cầu an.', price: 10, color: 0xffb347, consumable: true },
   { id: 'den-duoc', category: 'lamp', name: 'Đèn dầu bơ', desc: 'Đèn bơ kiểu Himalaya.', price: 14, color: 0xffcf6a, consumable: true },
 
+  // Vàng mã / sớ — hoá ở lò hoá vàng ngoài sân
+  { id: 'vang-ma', category: 'votive', name: 'Xấp vàng mã', desc: 'Giấy tiền vàng bạc, hoá ở lò hoá vàng ngoài sân.', price: 6, color: 0xe2b23c, consumable: true },
+  { id: 'so-cau-an', category: 'votive', name: 'Sớ cầu an', desc: 'Lá sớ cầu bình an cho gia đình, hoá sau khi lễ.', price: 10, color: 0xf0d48a, consumable: true },
+
   // Trang phục
   { id: 'thuong-phuc', category: 'outfit', name: 'Thường phục trắng', desc: 'Áo trắng, quần sẫm — trang phục lịch sự đi chùa.', price: 0, color: 0xf2efe6, consumable: false, free: true, sect: null,
     look: { top: 0xf2efe6, bottom: 0x2b2b35, robe: 0, robeLen: 0, shoes: 0x2a2220 } },
   { id: 'ao-lam', category: 'outfit', name: 'Áo lam Phật tử', desc: 'Bộ áo lam quen thuộc của Phật tử tại gia.', price: 0, color: 0x5b7fb0, consumable: false, free: true, sect: null,
-    look: { top: 0x5b7fb0, bottom: 0x5b7fb0, robe: 0x5b7fb0, robeLen: 0.55, shoes: 0x2a2220 } },
+    look: { top: 0x5b7fb0, bottom: 0x3a4660, robe: 0, robeLen: 0, shoes: 0x2a2220 } },
+  { id: 'ao-trang-nau-pt', category: 'outfit', name: 'Áo tràng nâu Phật tử', desc: 'Áo tràng dài màu nâu của Phật tử tại gia — trang phục mặc định của nam.', price: 0, color: 0x6e4c32, consumable: false, free: true, sect: null,
+    look: { top: 0x6e4c32, bottom: 0x3a2c22, robe: 0x6e4c32, robeLen: 1, shoes: 0x2a2220 } },
+  { id: 'ao-trang-xam', category: 'outfit', name: 'Áo tràng xám', desc: 'Áo tràng dài màu xám tro — trang phục mặc định của nữ.', price: 0, color: 0x8b8a86, consumable: false, free: true, sect: null,
+    look: { top: 0x8b8a86, bottom: 0x4a4946, robe: 0x8b8a86, robeLen: 1, shoes: 0x2a2220 } },
   { id: 'ao-trang-lam', category: 'outfit', name: 'Áo tràng lam', desc: 'Áo tràng dài màu lam, mặc khi lễ Phật.', price: 90, color: 0x4f6f9e, consumable: false, sect: 'bac-tong',
     look: { top: 0x4f6f9e, bottom: 0x4f6f9e, robe: 0x4f6f9e, robeLen: 1, shoes: 0x2a2220 } },
   { id: 'ao-trang-nau', category: 'outfit', name: 'Áo tràng nâu', desc: 'Áo tràng nâu mộc mạc theo nếp Thiền môn.', price: 90, color: 0x6b4a2e, consumable: false, sect: 'truc-lam',
@@ -94,6 +102,7 @@ export const CATEGORY_LABEL: Record<ItemCategory, string> = {
   fruit: 'Mâm quả',
   lamp: 'Đèn',
   outfit: 'Trang phục',
+  votive: 'Vàng mã',
 };
 
 /** Điểm tặng mỗi ngày và lần đầu. */
