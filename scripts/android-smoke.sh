@@ -31,6 +31,16 @@ tap_ui() {
 }
 # Chờ tới khi thấy phần tử (không chạm)
 wait_ui() { PEEK=1 tap_ui "$@"; }
+# Chạm rồi kiểm lại: bảng còn đang co giãn (vị trí trong cây giao diện chưa kịp cập nhật) thì chạm lại, tối đa 3 lần
+tap_until_gone() {
+  for _ in 1 2 3; do
+    tap_ui "$1" 5 || return 1
+    sleep 1.5
+    PEEK=1 tap_ui "$1" 1 >/dev/null 2>&1 || return 0
+    echo "Vẫn còn '$1' ⇒ chạm lại"
+  done
+  return 1
+}
 
 # Chạm theo tỉ lệ màn hình — chỉ dùng khi màn đang chạy hiệu ứng liên tục (tụng kinh theo nhịp)
 # làm uiautomator không chụp được cây giao diện.
@@ -125,7 +135,7 @@ if alive; then
   step "Bắt đầu thiền" "tap_ui '^Bắt đầu thiền'" 8
   shot 12-dang-thien
   audio_check "đang thiền"
-  step "Đóng bảng thiền" "tap_ui '[|]Đóng bảng thiền$'" 3
+  step "Đóng bảng thiền" "tap_until_gone '[|]Đóng bảng thiền$'" 3
 
   step "Ra sân" "tap_ui '[|]Ra sân$'" 10
   step "Ra cổng" "tap_ui '[|]Cổng$' 30" 10
