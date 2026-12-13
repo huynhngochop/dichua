@@ -261,8 +261,12 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         put('hairBun', s, look.hair === 'bun' ? head : null);
         put('hairLong', s, look.hair === 'long' ? head : null);
         if (L.robe && L.robeLen > 0) {
-          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : a.pose === 'kneel' || a.pose === 'chant' ? 1.35 : 1));
-          out.multiplyMatrices(pelvis, tr.makeTranslation(0, 0.1, 0)).multiply(tmp);
+          const kneeling = a.pose === 'kneel' || a.pose === 'chant';
+          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : kneeling ? 1.08 : 1));
+          out.multiplyMatrices(pelvis, tr.makeTranslation(0, 0.1, 0));
+          // quỳ / lạy: vạt áo phủ theo đùi (ngả ra trước khi ngồi xuống gót) thay vì thõng thẳng như cái ống
+          if (kneeling) out.multiply(rx.makeRotationX((J.thighL + J.thighR) * 0.45));
+          out.multiply(tmp);
           put('robe', s, out);
         } else put('robe', s, null);
         if (look.beads) {

@@ -381,14 +381,17 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   }
 
   // Núi xa (cảm giác không gian, rất rẻ: 1 draw call)
-  const hills = new THREE.InstancedMesh(kit.track(new THREE.ConeGeometry(1, 1, 7)), kit.std(P.foliage, { flat: true, rough: 1 }), low ? 18 : 36);
+  // đồi tròn có sống núi (bán cầu gợn sóng) thay cho chóp nón: trông như núi rừng thật trong sương
+  const hills = new THREE.InstancedMesh(kit.track(hillGeometry()), kit.std(P.foliage, { rough: 1 }), low ? 18 : 36);
   const m = new THREE.Matrix4();
+  const hq = new THREE.Quaternion();
   for (let i = 0; i < hills.count; i++) {
     const a = (i / hills.count) * Math.PI * 2 + rng() * 0.2;
     const r = groundR + 30 + rng() * 60;
-    const h = 20 + rng() * 45;
-    const w = 25 + rng() * 30;
-    m.compose(new THREE.Vector3(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r), new THREE.Quaternion(), new THREE.Vector3(w, h, w));
+    const h = 16 + rng() * 38;
+    const w = 28 + rng() * 34;
+    hq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * Math.PI * 2);
+    m.compose(new THREE.Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), hq, new THREE.Vector3(w, h, w * (0.7 + rng() * 0.5)));
     hills.setMatrixAt(i, m);
   }
   hills.userData.dynamic = true;
@@ -396,5 +399,24 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   mesh(parent, new THREE.CircleGeometry(groundR + 120, 24), kit.std(P.ground, { rough: 1 }), 0, -0.05, 0, { rx: -Math.PI / 2, shadow: false });
 
   return { navBounds, gateZ, groundR, bell, courtMidZ, courtW, yard, bin, furnace };
+}
+
+/** Đồi: nửa trên hình cầu, đỉnh hơi nhọn, sườn gợn sống núi (tính một lần, dùng chung mọi đồi). */
+function hillGeometry(): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const a = Math.atan2(z, x);
+    // sống núi chạy từ đỉnh xuống chân + đỉnh nhọn dần, chân đồi loe rộng
+    const ridge = 1 + 0.09 * Math.sin(a * 5) + 0.05 * Math.sin(a * 11 + 1.3);
+    const k = (1 - y) * ridge + y * 0.35;
+    p.setXYZ(i, x * k * (1 + (1 - y) * 0.25), Math.pow(y, 0.85), z * k * (1 + (1 - y) * 0.25));
+  }
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  return g;
 }
 

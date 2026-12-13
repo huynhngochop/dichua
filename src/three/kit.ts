@@ -38,10 +38,10 @@ const FAKE_ENV_GLSL = `
     vec3 fe_r = reflect(-fe_v, normal);
     float fe_y = fe_r.y;
     vec3 fe_c = mix(vec3(0.10, 0.07, 0.05), vec3(0.55, 0.42, 0.30), smoothstep(-0.55, 0.05, fe_y));
-    fe_c = mix(fe_c, vec3(1.15, 0.98, 0.78), smoothstep(-0.05, 0.12, fe_y) * (1.0 - smoothstep(0.12, 0.45, fe_y)));
+    fe_c = mix(fe_c, vec3(0.85, 0.72, 0.56), smoothstep(-0.05, 0.12, fe_y) * (1.0 - smoothstep(0.12, 0.45, fe_y)));
     fe_c = mix(fe_c, vec3(0.42, 0.30, 0.20), smoothstep(0.45, 0.95, fe_y));
     float fe_k = pow(max(dot(fe_r, normalize(vec3(-0.35, 0.65, 0.68))), 0.0), mix(6.0, 40.0, 1.0 - roughnessFactor));
-    fe_c += vec3(1.6, 1.35, 1.0) * fe_k;
+    fe_c += vec3(0.9, 0.76, 0.56) * fe_k;
     float fe_f = pow(1.0 - max(dot(normal, fe_v), 0.0), 4.0);
     vec3 fe_spec = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
     fe_spec = fe_spec + (vec3(1.0) - fe_spec) * fe_f * 0.6;
@@ -128,7 +128,7 @@ export class Kit {
   }
 
   gold(shade = 0xd9a945, rough = 0.3, vcolor = false): THREE.MeshStandardMaterial {
-    if (this.noEnv) return this.std(shade, { metal: 0.8, rough: Math.max(0.3, rough), emissive: shade, emissiveIntensity: 0.03, vcolor, fakeEnv: 1 });
+    if (this.noEnv) return this.std(shade, { metal: 0.8, rough: Math.max(0.36, rough), emissive: shade, emissiveIntensity: 0.03, vcolor, fakeEnv: 1 });
     return this.std(shade, { metal: 1, rough, vcolor });
   }
 

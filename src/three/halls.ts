@@ -116,6 +116,15 @@ export function buildHall(parent: THREE.Object3D, ctx: BuildCtx, smoke: Smoke | 
 
 // ───────────────────────── Phần dùng chung ─────────────────────────
 
+/**
+ * Trần gỗ sơn son: tự phát sáng nhẹ (như ánh nến, đèn hắt lên trần gỗ bóng) ⇒ trần không thành mảng đen
+ * trên điện thoại (không có ánh sáng gián tiếp từ bản đồ môi trường), trông ấm như trong điện thật.
+ */
+function ceilingMat(ctx: BuildCtx, plain: boolean): THREE.Material {
+  const c = ctx.style.palette.interior;
+  return ctx.kit.std(c, { rough: 0.8, map: plain ? undefined : 'wood', emissive: c, emissiveIntensity: ctx.kit.noEnv ? 0.45 : 0.18 });
+}
+
 function plinth(g: THREE.Object3D, ctx: BuildCtx, w: number, d: number, h: number, frontZ: number, stepW: number): void {
   const st = ctx.kit.std(ctx.style.palette.stone, { map: 'stone', repeat: 3 });
   mesh(g, box(w, h, d), st, 0, h / 2, 0);
@@ -150,7 +159,8 @@ function furnish(
   mesh(interior, box(o.W * 0.38, 0.6, 2), red, 0, o.y0 + 1.0, az - 0.3);
   mesh(interior, box(o.W * 0.38 + 0.05, 0.08, 2.05), gold, 0, o.y0 + 1.32, az - 0.3);
   const statueY = o.y0 + 1.36;
-  if (!low) addBuddha(interior, ctx, style.statue, o.statueH, 0, statueY, az - 0.3);
+  // tượng chính là tâm điểm (camera nhìn cận khi dâng lễ, tụng kinh) ⇒ luôn điêu khắc mịn, kể cả máy yếu
+  if (!low) addBuddha(interior, { ...ctx, lite: false }, style.statue, o.statueH, 0, statueY, az - 0.3);
   if (!low && o.sideStatues) {
     for (const s of [-1, 1]) addBuddha(interior, ctx, style.statue, o.statueH * 0.6, s * o.W * 0.27, o.y0 + 0.74, az + 0.2);
   }
@@ -345,7 +355,7 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
     }
   }
   // Trần + xà
-  mesh(g, box(W, 0.18, D), kit.std(P.interior, { rough: 0.8, map: low ? undefined : 'wood' }), 0, y0 + H + 0.05, 0);
+  mesh(g, box(W, 0.18, D), ceilingMat(ctx, low), 0, y0 + H + 0.05, 0);
   if (!low) for (const cz of rowsZ.slice(0, 4)) mesh(g, box(W + 0.4, 0.34, 0.3), colMat, 0, y0 + H - 0.15, cz);
 
   // Hoành phi tên chùa + câu đối
@@ -494,7 +504,7 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
     }
   }
   // Trần + tranh tường
-  mesh(g, box(W - 0.2, 0.2, D - 0.2), kit.std(P.interior, { rough: 0.8 }), 0, y0 + H - 0.1, 0);
+  mesh(g, box(W - 0.2, 0.2, D - 0.2), ceilingMat(ctx, true), 0, y0 + H - 0.1, 0);
   if (!low) {
     const murals = [0xb8642a, 0x3f7a8a, 0x9a3a2a, 0x6a8a3a, 0xc9a040];
     for (let k = 0; k < Math.floor(D / 3); k++) {
@@ -587,7 +597,7 @@ function octagonHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
       }
     }
   }
-  mesh(g, cyl(Rr, Rr, 0.18, sides), kit.std(P.interior, { map: low ? undefined : 'wood' }), 0, y0 + H + 0.05, 0, { ry: rot });
+  mesh(g, cyl(Rr, Rr, 0.18, sides), ceilingMat(ctx, low), 0, y0 + H + 0.05, 0, { ry: rot });
   // biển tên
   mesh(g, new THREE.PlaneGeometry(4.2, 0.75), kit.textPlaque(style.name.toUpperCase(), '#7a1414', '#f2cf73'), 0, y0 + H - 0.35, apo + 1.95, { shadow: false });
 
@@ -656,7 +666,7 @@ function tibetanHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
   ctx.nav?.rect(0, -D / 2 + t / 2, W / 2, t / 2);
   mesh(g, box(W + 0.3, 1.1, D + 0.3), maroon, 0, y0 + H - 0.5, 0);
   mesh(g, box(W + 0.5, 0.2, D + 0.5), kit.std(0x1e1a18), 0, y0 + H + 0.1, 0);
-  mesh(g, box(W - 2 * t, 0.2, D - 2 * t), kit.std(P.interior, { rough: 0.85 }), 0, y0 + H - 1.15, 0);
+  mesh(g, box(W - 2 * t, 0.2, D - 2 * t), ceilingMat(ctx, true), 0, y0 + H - 1.15, 0);
   mesh(g, box(W - 2 * t, 0.04, D - 2 * t), kit.std(P.floor, { map: 'wood', repeat: 6 }), 0, y0 + 0.02, 0);
   // Cửa sổ hình thang (khung đen, mi đỏ)
   if (!low) {

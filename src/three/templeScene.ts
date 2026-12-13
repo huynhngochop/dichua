@@ -522,8 +522,8 @@ export async function createTempleScene(
       for (const c of obj.children) if (c.userData.vase) c.visible = false;
       obj.position.y = -(obj.userData.vaseTop ?? 0.25) - 0.05; // cuống hoa nằm trong tay
       obj.rotation.x = -0.35; // ngả vào vai
-      wrap.scale.setScalar(0.8);
-    } else wrap.scale.setScalar(0.72);
+      wrap.scale.setScalar(1.05); // bó sen cầm tay to cỡ thật, nhìn rõ trong khung cận
+    } else wrap.scale.setScalar(0.8);
     held = wrap;
     engine.scene.add(held);
   };
@@ -579,9 +579,10 @@ export async function createTempleScene(
     if (!held || !player) return;
     handFwd.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
     // vị trí khớp với tay: ôm hoa áp ngực; bưng mâm trên hai bàn tay; đang nâng (offer) thì đưa ngang trán
-    const k = player.carry === 'flowers' ? { y: 1.2, f: 0.2 } : { y: 1.13, f: 0.36 };
-    const lift = player.pose === 'offer' ? 0.3 : 0;
-    handPos.set(player.x, player.y + k.y + lift, player.z).addScaledVector(handFwd, k.f + (lift ? 0.08 : 0));
+    // khớp với thế tay trong pose.ts (BOUQUET / TRAY, nâng lên BROW khi dâng)
+    const k = player.carry === 'flowers' ? { y: 1.1, f: 0.22 } : { y: 1.09, f: 0.38 };
+    const lift = player.pose === 'offer' ? 0.4 : 0;
+    handPos.set(player.x, player.y + k.y + lift, player.z).addScaledVector(handFwd, lift ? 0.22 : k.f);
     if (placing) {
       if (placing.t0 < 0) placing.t0 = t;
       const e = Math.min(1, (t - placing.t0) / 0.9);

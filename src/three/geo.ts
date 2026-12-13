@@ -211,7 +211,28 @@ export function eaveHornCurve(corner: THREE.Vector3, scale: number, vertical = 1
   const out = new THREE.Vector3(corner.x, 0, corner.z).normalize();
   const p = (o: number, y: number) =>
     new THREE.Vector3(corner.x + out.x * o * scale, corner.y + y * scale * vertical, corner.z + out.z * o * scale);
-  return new THREE.CatmullRomCurve3([p(-0.3, -0.05), p(0, 0), p(0.45, 0.25), p(0.7, 0.75), p(0.55, 1.15), p(0.35, 1.1)]);
+  // đầu đao cong vút như ngọn lửa / lá đề: vươn ra rồi hất lên, chóp hơi quặp vào (không cuộn tròn như móc câu)
+  return new THREE.CatmullRomCurve3([p(-0.3, -0.05), p(0, 0), p(0.42, 0.14), p(0.66, 0.46), p(0.74, 0.84), p(0.64, 1.02)]);
+}
+
+/** Ống thuôn dần (gốc to, chóp nhỏ): đầu đao, râu rồng… */
+export function taperTube(curve: THREE.Curve<THREE.Vector3>, r0: number, r1: number, seg = 16, rs = 6): THREE.TubeGeometry {
+  const g = new THREE.TubeGeometry(curve, seg, 1, rs, false);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const c = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    curve.getPointAt(t, c);
+    const r = r0 + (r1 - r0) * Math.pow(t, 0.8);
+    for (let j = 0; j <= rs; j++) {
+      const k = i * (rs + 1) + j;
+      v.fromBufferAttribute(p, k).sub(c).multiplyScalar(r).add(c);
+      p.setXYZ(k, v.x, v.y, v.z);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Profile lathe tiện lợi: [bán kính, cao] */

@@ -13,6 +13,8 @@ const wide = { width: 1100, height: 520 };
 // [tên ảnh, tham số trang, khung]
 const SHOTS = [
   ['01-tuong-phat-dt', 'view=inside&zoom=0.62&env=0&q=low', phone],
+  ['01b-mat-tuong-dt', 'view=inside&zoom=0.8&dy=0.75&env=0&q=low', phone],
+  ['01c-mat-tuong-web', 'view=inside&zoom=0.8&dy=0.75&q=high', phone],
   ['02-tuong-phat-web', 'view=inside&zoom=0.62&q=high', phone],
   ['03-chanh-dien-dt', 'view=hall&env=0&q=low', phone],
   ['04-cong-dt', 'view=gate&env=0&q=low', phone],
@@ -22,7 +24,7 @@ const SHOTS = [
   ['07b-lay-ben', 'mode=poses&set=lay&env=0&q=low&yaw=1.5708&cx=0&cy=1.2&cz=6.5', wide],
   ['07c-lay-xien', 'mode=poses&set=lay&env=0&q=low&yaw=0.9&cx=1&cy=1.6&cz=5.5', wide],
   ['08-cam-hoa', 'view=hall&env=0&q=low&act=hold&wait=420', phone],
-  ['09-quy-lay', 'view=hall&env=0&q=low&act=kneel&wait=420', phone],
+  ['09-quy-lay', 'view=hall&zoom=0.6&env=0&q=low&act=kneel&wait=420', phone],
   ['10-quan-am-dt', 'view=guanyin&zoom=0.5&env=0&q=low', phone],
   ['11-thien-mu-dt', 'slug=thien-mu&view=inside&zoom=0.62&env=0&q=low', phone],
   ['12-ky-vien-dt', 'slug=ky-vien&view=inside&zoom=0.62&env=0&q=low', phone],

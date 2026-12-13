@@ -77,10 +77,14 @@ const arms = (arm: number, roll: number, yaw: number, elbow: number, wrist: numb
   armL: arm, armR: arm, armRollL: roll, armRollR: roll, armYawL: yaw, armYawR: yaw, elbowL: elbow, elbowR: elbow, wristL: wrist, wristR: wrist,
 });
 // Các thế tay (tìm bằng động học ngược trên chính khung xương people.ts, xem scripts trong PR):
-/** Chắp tay trước ngực (búp sen). */
-const CHEST = arms(-0.75, -0.42, 0, -1.75, 0);
+/** Chắp tay trước ngực (búp sen): hai bàn tay áp vào nhau, dựng đứng. */
+const CHEST = arms(-0.06, 0.36, -1.06, -1.98, -1.2);
 /** Chắp tay ngang trán. */
-const BROW = arms(-1.2, -0.38, 0, -1.95, 0);
+const BROW = arms(-1.11, 0.67, -0.4, -2.11, -0.27);
+/** Bưng mâm: hai cẳng tay đưa ra trước, lòng bàn tay ngửa đỡ đáy mâm. */
+const TRAY = arms(-0.49, 0.14, -0.25, -0.69, -0.4);
+/** Ôm bó hoa: hai tay khép trước ngực, thấp hơn búp sen một chút, nắm cuống hoa. */
+const BOUQUET = arms(0.02, 0.27, -1.05, -1.39, -1.83);
 /** Cúi nửa chừng: hai tay trượt xuống trước gối. */
 const REACH = arms(-1.08, 0.68, -0.2, -0.29, -1.16);
 /** Trán chạm đất: hai cẳng tay đặt trên sàn hai bên đầu, lòng bàn tay úp. */
@@ -126,9 +130,7 @@ export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, 
     case 'bow': {
       // Đứng chắp tay trước ngực, cúi vái
       const b = bowCycle(poseT);
-      j.armL = j.armR = -0.75;
-      j.armRollL = j.armRollR = -0.42;
-      j.elbowL = j.elbowR = -1.75;
+      mixArms(j, CHEST, CHEST, 0);
       j.spine = 0.08 + b * 0.55;
       j.head = 0.12 + b * 0.25;
       j.thighL = j.thighR = -b * 0.1;
@@ -137,9 +139,7 @@ export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, 
     case 'offer': {
       // Hai tay nâng nén hương ngang trán, khẽ cúi
       const b = Math.max(0, Math.sin(poseT * 2)) * 0.3;
-      j.armL = j.armR = -1.25;
-      j.armRollL = j.armRollR = -0.35;
-      j.elbowL = j.elbowR = -1.0;
+      mixArms(j, BROW, BROW, 0);
       j.spine = 0.05 + b * 0.5;
       j.head = 0.1 + b * 0.3;
       break;
@@ -232,20 +232,9 @@ export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, 
   }
   // Tay đang cầm đồ (đứng hoặc đi): lễ vật nâng hai tay trước ngực; chổi cầm chéo bên phải
   if (carry && (pose === 'walk' || pose === 'idle')) {
-    if (carry === 'tray') {
-      // bưng mâm: hai cẳng tay đưa ngang ra trước ngang bụng trên, lòng bàn tay ngửa đỡ đáy mâm
-      j.armL = j.armR = -0.3;
-      j.armRollL = j.armRollR = -0.08;
-      j.elbowL = j.elbowR = -1.25;
-    } else if (carry === 'flowers') {
-      // ôm hoa: tay trái vòng đỡ bó hoa áp ngực, tay phải giữ cuống hoa
-      j.armL = -0.55;
-      j.armRollL = -0.5;
-      j.elbowL = -1.75;
-      j.armR = -0.45;
-      j.armRollR = -0.3;
-      j.elbowR = -1.45;
-    } else {
+    if (carry === 'tray') mixArms(j, TRAY, TRAY, 0);
+    else if (carry === 'flowers') mixArms(j, BOUQUET, BOUQUET, 0);
+    else {
       j.armL = -0.45;
       j.armRollL = -0.4;
       j.elbowL = -0.9;

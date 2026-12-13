@@ -522,8 +522,10 @@ export function warmSculptJobs(lite: boolean, theravada: boolean): (() => void)[
   const r: SculptRes = lite ? 'lo' : 'hi';
   const mudra = theravada ? 'earth' : 'dhyana';
   return [
-    () => buddhaBody(mudra, theravada, r),
-    () => sculptedHead(r),
+    // tượng chính trong điện luôn dùng bản mịn (halls.ts)
+    () => buddhaBody(mudra, theravada, 'hi'),
+    () => sculptedHead('hi'),
+    ...(lite ? [() => buddhaBody(mudra, theravada, r), () => sculptedHead(r)] : []),
     () => standingBody('guanyin', r),
     () => standingBody('ksitigarbha', r),
     // tượng lộ thiên ngoài sân (bản thô hơn, tính rất nhanh)
