@@ -19,6 +19,8 @@ const SHOTS = [
   ['05-san-dt', 'view=court&env=0&q=low', phone],
   ['06-tu-the', 'mode=poses&env=0&q=low', wide],
   ['07-tu-the-gan', 'mode=poses&env=0&q=low&cx=0.5&cy=1.1&cz=3.2', wide],
+  ['07b-lay-ben', 'mode=poses&set=lay&env=0&q=low&yaw=1.5708&cx=0&cy=1.2&cz=6.5', wide],
+  ['07c-lay-xien', 'mode=poses&set=lay&env=0&q=low&yaw=0.9&cx=1&cy=1.6&cz=5.5', wide],
   ['08-cam-hoa', 'view=hall&env=0&q=low&act=hold&wait=420', phone],
   ['09-quy-lay', 'view=hall&env=0&q=low&act=kneel&wait=420', phone],
   ['10-quan-am-dt', 'view=guanyin&zoom=0.5&env=0&q=low', phone],

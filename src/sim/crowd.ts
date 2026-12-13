@@ -1,4 +1,5 @@
 import { goTo, makeAgent, setPose, stepAgents, type Agent } from './agents';
+import { LAY_PERIOD } from './pose';
 import type { NavGrid } from './navgrid';
 import type { Spot } from './navrec';
 import type { Rng } from '../lib/rng';
@@ -197,11 +198,11 @@ export class Crowd {
               if (spot.kind === 'offer') {
                 setPose(x, 'offer');
                 this.ev.act?.(x, 'incense');
-                b.tasks.unshift({ k: 'pose', pose: kneel ? 'kneel' : 'bow', secs: kneel ? 12.6 : 9.6 });
+                b.tasks.unshift({ k: 'pose', pose: kneel ? 'kneel' : 'bow', secs: kneel ? LAY_PERIOD * 3 : 9.6 }); // ba lạy / ba vái
                 b.wait = 3;
               } else {
                 setPose(x, kneel ? 'kneel' : 'bow');
-                b.wait = kneel ? 12.6 : 9.6;
+                b.wait = kneel ? LAY_PERIOD * 3 : 9.6;
               }
             },
           });

@@ -71,12 +71,14 @@ function poses(): void {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 10), kit.std(0x8a5a3c, { map: 'floor', repeat: 6 }));
   floor.rotation.x = -Math.PI / 2;
   s.add(floor);
-  const list: [Pose, number, Carry?][] = [
-    ['idle', 0], ['walk', 0.35], ['walk', 0.35, 'flowers'], ['offer', 0.6], ['bow', 1.3], ['kneel', 0.8], ['kneel', 2.1], ['sit', 0], ['sweep', 0.2],
-  ];
+  // set=lay: các nhịp của một lạy (quỳ thẳng, tay lên trán, cúi nửa chừng, trán chạm đất) + quỳ tụng kinh
+  const list: [Pose, number, Carry?][] =
+    q.get('set') === 'lay'
+      ? [['kneel', 0.2], ['kneel', 1.5], ['kneel', 2.3], ['kneel', 2.6], ['kneel', 3.6], ['chant', 0], ['bow', 2.6]]
+      : [['idle', 0], ['walk', 0.35], ['walk', 0.35, 'flowers'], ['offer', 0.6], ['bow', 1.3], ['kneel', 2.6], ['kneel', 3.6], ['sit', 0], ['sweep', 0.2]];
   const view = createProceduralPeople(s, kit, list.length, quality.shadows);
   const agents: Agent[] = list.map(([p, t, c], i) => {
-    const a = makeAgent('p' + i, 'npc', (i - (list.length - 1) / 2) * 1.05, 0, 0.35);
+    const a = makeAgent('p' + i, 'npc', (i - (list.length - 1) / 2) * 1.05, 0, num('yaw', 0.35));
     setPose(a, p);
     a.poseT = t;
     a.phase = t * 3;

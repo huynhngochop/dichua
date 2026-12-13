@@ -253,7 +253,7 @@ const temple: Page = async (el, { slug }) => {
   });
   const startChant = async (r: Parameters<typeof chant.start>[0], voice: boolean) => {
     if (!soundOn()) return toast('Hãy bật âm thanh (biểu tượng loa ở thanh trên) để tụng kinh.');
-    if (!(await arrive(r.pose === 'bow' ? 'kneel' : r.pose))) return;
+    if (!(await arrive(r.pose === 'sit' ? 'sit' : 'chant'))) return;
     chantUi.setPlaying(r);
     music.duck(true);
     chant.start(r, voice);

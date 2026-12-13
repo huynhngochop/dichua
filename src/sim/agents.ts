@@ -1,7 +1,8 @@
 import type { NavGrid, P2 } from './navgrid';
 
 /** Tư thế / hoạt động của một người trong chùa. */
-export type Pose = 'idle' | 'walk' | 'bow' | 'kneel' | 'sit' | 'offer' | 'sweep' | 'scoop';
+/** kneel = lạy (ngũ thể đầu địa), chant = quỳ thẳng chắp tay tụng kinh, bow = đứng vái. */
+export type Pose = 'idle' | 'walk' | 'bow' | 'kneel' | 'chant' | 'sit' | 'offer' | 'sweep' | 'scoop';
 /** Đồ đang cầm trên tay: lễ vật (hai tay nâng trước ngực) hoặc chổi (cầm chéo). */
 /** Đồ đang cầm: ôm bó hoa trước ngực, bưng mâm / đèn bằng hai tay, vác chổi. */
 export type Carry = 'flowers' | 'tray' | 'broom';
@@ -178,7 +179,7 @@ export function stepAgents(list: Agent[], grid: NavGrid, dt: number): void {
   resolveOverlaps(list, grid);
 }
 
-const isFixed = (a: Agent) => a.kind === 'remote' || a.pose === 'sit' || a.pose === 'kneel' || a.pose === 'bow' || a.pose === 'offer' || (!!a.snap && !a.path.length);
+const isFixed = (a: Agent) => a.kind === 'remote' || a.pose === 'sit' || a.pose === 'kneel' || a.pose === 'chant' || a.pose === 'bow' || a.pose === 'offer' || (!!a.snap && !a.path.length);
 
 /**
  * Ai phải nhường khi chạm nhau: đang lễ / ngồi (2) > đứng yên (1) > đang đi (0).

@@ -20,7 +20,34 @@ export interface MatOpts {
   flat?: boolean;
   /** Dùng màu đỉnh (vertex color) — ví dụ bóng khuất nướng sẵn của tượng. */
   vcolor?: boolean;
+  /**
+   * Phản chiếu môi trường giả bằng phép tính trong shader (không texture, không PMREM):
+   * dùng cho kim loại khi máy không có bản đồ môi trường ⇒ vàng vẫn có ánh trần/đèn/nền như thật.
+   */
+  fakeEnv?: number;
 }
+
+/**
+ * Môi trường giả cho kim loại: theo hướng phản xạ trong hệ toạ độ camera, tính dải sáng
+ * (trần ấm, dải cửa sáng ngang tầm mắt, sàn tối) + một vệt đèn mềm phía trên-trước.
+ * Chỉ vài phép tính / điểm ảnh, chạy được trên GPU điện thoại yếu.
+ */
+const FAKE_ENV_GLSL = `
+  {
+    vec3 fe_v = normalize(vViewPosition);
+    vec3 fe_r = reflect(-fe_v, normal);
+    float fe_y = fe_r.y;
+    vec3 fe_c = mix(vec3(0.10, 0.07, 0.05), vec3(0.55, 0.42, 0.30), smoothstep(-0.55, 0.05, fe_y));
+    fe_c = mix(fe_c, vec3(1.15, 0.98, 0.78), smoothstep(-0.05, 0.12, fe_y) * (1.0 - smoothstep(0.12, 0.45, fe_y)));
+    fe_c = mix(fe_c, vec3(0.42, 0.30, 0.20), smoothstep(0.45, 0.95, fe_y));
+    float fe_k = pow(max(dot(fe_r, normalize(vec3(-0.35, 0.65, 0.68))), 0.0), mix(6.0, 40.0, 1.0 - roughnessFactor));
+    fe_c += vec3(1.6, 1.35, 1.0) * fe_k;
+    float fe_f = pow(1.0 - max(dot(normal, fe_v), 0.0), 4.0);
+    vec3 fe_spec = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
+    fe_spec = fe_spec + (vec3(1.0) - fe_spec) * fe_f * 0.6;
+    outgoingLight += fe_c * fe_spec * (1.0 - 0.55 * roughnessFactor) * FE_K;
+  }
+`;
 
 export type LeafShape = 'broad' | 'needle' | 'bamboo' | 'palm' | 'heart' | 'small';
 
@@ -77,6 +104,13 @@ export class Kit {
         flatShading: o.flat ?? false,
         vertexColors: o.vcolor ?? false,
       });
+      if (o.fakeEnv && !lambert) {
+        const k = o.fakeEnv.toFixed(3);
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', FAKE_ENV_GLSL.replace('FE_K', k) + '#include <opaque_fragment>');
+        };
+        m.customProgramCacheKey = () => 'fakeEnv' + k;
+      }
       if (o.emissive !== undefined) {
         m.emissive.setHex(o.emissive);
         m.emissiveIntensity = o.emissiveIntensity ?? 1;
@@ -94,12 +128,12 @@ export class Kit {
   }
 
   gold(shade = 0xd9a945, rough = 0.3, vcolor = false): THREE.MeshStandardMaterial {
-    if (this.noEnv) return this.std(shade, { metal: 0.45, rough: Math.max(0.36, rough), emissive: shade, emissiveIntensity: 0.05, vcolor });
+    if (this.noEnv) return this.std(shade, { metal: 0.8, rough: Math.max(0.3, rough), emissive: shade, emissiveIntensity: 0.03, vcolor, fakeEnv: 1 });
     return this.std(shade, { metal: 1, rough, vcolor });
   }
 
   bronze(vcolor = false): THREE.MeshStandardMaterial {
-    if (this.noEnv) return this.std(0x8a6038, { metal: 0.3, rough: 0.5, emissive: 0x3a2410, emissiveIntensity: 0.25, vcolor });
+    if (this.noEnv) return this.std(0x8a6038, { metal: 0.7, rough: 0.5, emissive: 0x3a2410, emissiveIntensity: 0.12, vcolor, fakeEnv: 0.8 });
     return this.std(0x7a5230, { metal: 0.85, rough: 0.45, vcolor });
   }
 

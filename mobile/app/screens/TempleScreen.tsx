@@ -6,6 +6,7 @@ import { getAvatar, getInventory, donate, useItem, type Inventory } from '../../
 import { addPrayer, getPrayers, joinTemple, offer, recordVisit, type LiveRoom } from '../../../src/lib/api';
 import { logMerit, markDone, setMeritPlace, stamp } from '../../../src/lib/progress';
 import { isHolyToday } from '../../../src/lib/lunar';
+import { LAY_PERIOD } from '../../../src/sim/pose';
 import { CATALOG, type CatalogItem, type ItemCategory } from '../../../src/data/catalog';
 import type { OfferingKind, Prayer, Sect, Temple } from '../../../src/types';
 import { ExpoEngine, mobileQuality } from '../gl/ExpoEngine';
@@ -507,9 +508,9 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   const hallActions: { icon: string; label: string; run: () => void }[] = [
     { icon: '🕯️', label: 'Thắp hương', run: () => void incense() },
     { icon: '🌸', label: 'Lễ vật', run: () => setSheet('offer') },
-    { icon: '📖', label: 'Tụng kinh', run: () => { void perform('kneel'); setChanting(true); } },
+    { icon: '📖', label: 'Tụng kinh', run: () => { void perform('chant'); setChanting(true); } },
     { icon: '🧘', label: 'Ngồi thiền', run: () => void sitMeditate() },
-    { icon: '🙏', label: 'Lạy Phật', run: () => void perform('bow', 6).then((ok) => ok && logMerit('Lạy Phật')) },
+    { icon: '🙏', label: 'Lạy Phật', run: () => void perform('kneel', LAY_PERIOD * 3).then((ok) => ok && logMerit('Lạy Phật')) }, // ba lạy
     ...(bells.hall ? [{ icon: '🔔', label: 'Thỉnh chuông', run: () => void ringBell() }] : []),
     { icon: '💰', label: 'Phước sương', run: () => setSheet('donate') },
     { icon: '✍️', label: 'Lời nguyện', run: () => setSheet('prayer') },

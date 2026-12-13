@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addLightShaft } from './atmosphere';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addHipRoof, addPolyRoof, addSpire, type Ornament } from './roofs';
 import { addBuddha, addGuanyin, addKsitigarbha } from './statue';
@@ -167,15 +168,17 @@ function furnish(
   ctx.nav?.rect(dx, tz, 0.45, 0.35);
   ctx.nav?.spot({ kind: 'donate', x: dx, z: tz + 0.95, yaw: Math.PI });
   mesh(interior, box(3.3, 0.06, 1.3), gold, 0, o.y0 + 1.03, tz);
-  const burner = low ? undefined : addIncenseBurner(interior, ctx, smoke, 0, o.y0 + 1.06, tz, 0.9);
+  const burner = low ? undefined : addIncenseBurner(interior, ctx, smoke, 0, o.y0 + 1.06, tz, 0.72); // nhỏ vừa: không che nửa dưới tượng
   // Đèn rọi tượng (ưu tiên số 1 trong ngân sách đèn, kể cả máy yếu): chiếu từ trên – phía trước xuống mặt và thân tượng
   // ⇒ khối mặt, nếp y, bàn tay nổi rõ thay vì một mảng vàng phẳng. Nến chỉ có đèn khi còn ngân sách.
   if (ctx.lightBudget > 0) {
     ctx.lightBudget--;
-    const key = new THREE.SpotLight(0xffe2b0, 60, o.H * 4.5, 0.42, 0.65, 1.3);
+    const key = new THREE.SpotLight(0xffe2b0, 44, o.H * 4.5, 0.42, 0.7, 1.3);
     key.position.set(0.8, o.y0 + o.H * 0.95, az + 4.2);
     key.target.position.set(0, o.y0 + 1.1 + o.statueH * 0.6, az);
     interior.add(key, key.target);
+    // luồng sáng + bụi trầm lơ lửng: điện thờ có chiều sâu và "thở", tượng như được ánh sáng thật rọi
+    if (ctx.nav) addLightShaft(interior, ctx, key.position.clone().lerp(key.target.position, 0.12), key.target.position.clone().setY(o.y0 + 1.36), o.statueH * 0.62, { motes: ctx.lite ? 45 : 80 });
   }
   if (!low) {
     addCandle(interior, ctx, -1.2, o.y0 + 1.06, tz, true);

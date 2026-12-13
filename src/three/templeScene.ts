@@ -33,7 +33,7 @@ export interface OfferItem {
 
 export const HALL_VIEWS: readonly ViewName[] = ['hall', 'inside', 'guanyin', 'ksitigarbha'];
 /** Việc người chơi làm sau khi đi tới đúng chỗ. */
-export type PlayerAct = 'offer' | 'donate' | 'kneel' | 'sit' | 'bow';
+export type PlayerAct = 'offer' | 'donate' | 'kneel' | 'chant' | 'sit' | 'bow';
 
 /** Công quả quét sân: nhận chổi → quét lá thành đống → hốt → bỏ thùng rác → trả chổi. */
 export type ChorePhase = 'idle' | 'broom' | 'carry';
@@ -134,7 +134,7 @@ export interface TempleScene {
 /** Đứng ngoài cách ô cửa đang mở trong khoảng này (m, bình phương) thì vẫn vẽ nội thất để nhìn lọt vào. */
 const INTERIOR_PEEK2 = 18 * 18;
 
-const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer', 'sweep', 'scoop'];
+const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'chant', 'sit', 'offer', 'sweep', 'scoop'];
 
 /** Dựng toàn cảnh một ngôi chùa: chánh điện + sân vườn + bầu trời + khách viếng. */
 /** Nhường một nhịp cho giao diện (vẽ thanh tiến trình, nhận chạm) giữa các giai đoạn dựng. */
@@ -492,6 +492,7 @@ export async function createTempleScene(
     offer: ['offer', 'pray'],
     bow: ['offer', 'pray'],
     kneel: ['pray', 'offer'],
+    chant: ['pray', 'offer'],
     donate: ['donate'],
     sit: ['cushion'],
   };
@@ -565,6 +566,9 @@ export async function createTempleScene(
     offerRoot.add(g);
   }
   const handFwd = new THREE.Vector3();
+  const handPos = new THREE.Vector3();
+  /** Đang đặt lễ vật: bay từ tay tới ô trên bàn (vòng cung thấp) rồi mới đặt hẳn xuống. */
+  let placing: { to: THREE.Vector3; t0: number } | null = null;
   updaters.push((t) => {
     flickerFlames(offerRoot, t);
     markers.visible = heldReady && nearAltar();
@@ -577,7 +581,14 @@ export async function createTempleScene(
     // vị trí khớp với tay: ôm hoa áp ngực; bưng mâm trên hai bàn tay; đang nâng (offer) thì đưa ngang trán
     const k = player.carry === 'flowers' ? { y: 1.2, f: 0.2 } : { y: 1.13, f: 0.36 };
     const lift = player.pose === 'offer' ? 0.3 : 0;
-    held.position.set(player.x, player.y + k.y + lift, player.z).addScaledVector(handFwd, k.f + (lift ? 0.08 : 0));
+    handPos.set(player.x, player.y + k.y + lift, player.z).addScaledVector(handFwd, k.f + (lift ? 0.08 : 0));
+    if (placing) {
+      if (placing.t0 < 0) placing.t0 = t;
+      const e = Math.min(1, (t - placing.t0) / 0.9);
+      const s = e * e * (3 - 2 * e);
+      held.position.lerpVectors(handPos, placing.to, s);
+      held.position.y += Math.sin(Math.PI * s) * 0.12;
+    } else held.position.copy(handPos);
     held.rotation.y = player.yaw;
     flickerFlames(held, t);
   });
@@ -1036,15 +1047,17 @@ export async function createTempleScene(
       if (!(await api.enterHall())) return false;
       const st = altarStand();
       if (!st) return false;
-      const ok = await walkTo(st.x, st.z + 0.35, st.yaw);
+      // bước sát mép bàn lễ (như người thật đặt lễ vật), không đứng xa như chỗ lạy
+      const ok = (await walkTo(st.x, st.z - 0.45, st.yaw)) || (await walkTo(st.x, st.z, st.yaw));
       if (heldInfo && nearAltar()) {
-        // nhìn cận bàn lễ từ phía trước, hơi cao ⇒ các ô đặt lễ vật trải rộng trên màn hình, dễ chạm
+        // nhìn qua vai phải người chơi, hơi cao: thấy tay cầm lễ vật, mặt bàn lễ và tượng phía sau;
+        // người chơi nằm lệch trái khung hình nên không che các ô đặt lễ vật
         const off = hall.offering;
         following = false;
         hallCam = false;
         relax();
         fitFov('inside');
-        await engine.flyTo({ pos: new THREE.Vector3(off.x, off.y + 1.45, off.z + 2.1), target: new THREE.Vector3(off.x, off.y - 0.15, off.z - 0.15) }, 0.8);
+        await engine.flyTo({ pos: new THREE.Vector3(off.x + 1.15, off.y + 1.15, off.z + 2.05), target: new THREE.Vector3(off.x - 0.2, off.y + 0.05, off.z - 0.2) }, 0.8);
         if (heldInfo === mine) heldReady = true;
       } else if (!following) void api.follow();
       return ok;
@@ -1068,10 +1081,14 @@ export async function createTempleScene(
       pl.onArrive = undefined;
       pl.goalYaw = Math.atan2(hall.offering.x - pl.x, hall.offering.z - pl.z);
       setPose(pl, 'offer');
-      await wait(1300);
-      setTimeout(() => pl.pose === 'offer' && setPose(pl, 'idle'), 1700);
+      await wait(700); // nâng lễ vật ngang trán
+      const sl = ALTAR_SLOTS.find((x) => x.id === slotId) ?? ALTAR_SLOTS.find((x) => !slotObjs.has(x.id)) ?? ALTAR_SLOTS[0];
+      placing = { to: hall.interior.localToWorld(local(sl.x, 0, sl.z)), t0: -1 };
+      await wait(950); // đưa lễ vật xuống đặt vào ô
+      placing = null;
+      setTimeout(() => pl.pose === 'offer' && setPose(pl, 'idle'), 900);
       takeInHand(null);
-      place(item, slotId);
+      place(item, sl.id);
       if (!following) void api.follow();
       return item;
     },

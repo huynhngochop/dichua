@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { CATALOG } from '../src/data/catalog.ts';
 import { lookOf, randomPilgrim, sanitizeAvatar } from '../src/sim/avatar.ts';
 import { createRng } from '../src/lib/rng.ts';
-import { poseJoints } from '../src/sim/pose.ts';
+import { LAY_PERIOD, poseJoints } from '../src/sim/pose.ts';
 import { ritualsFor, RITUALS } from '../src/data/rituals.ts';
 
 test('cửa hàng: seed_shop.sql khớp catalog; giá hợp lệ; đồ miễn phí không bán tiền', () => {
@@ -36,7 +36,7 @@ test('nhân vật: dữ liệu lạ từ mạng bị lọc về giá trị an to
 });
 
 test('tư thế: mọi góc khớp hữu hạn, ngồi/quỳ hạ thấp hông, áo co lại', () => {
-  for (const pose of ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer'] as const) {
+  for (const pose of ['idle', 'walk', 'bow', 'kneel', 'chant', 'sit', 'offer'] as const) {
     for (let t = 0; t < 10; t += 0.37) {
       const j = poseJoints(pose, t * 1.3, t, t);
       for (const [k, v] of Object.entries(j)) assert.ok(Number.isFinite(v), `${pose}.${k}`);
@@ -45,6 +45,27 @@ test('tư thế: mọi góc khớp hữu hạn, ngồi/quỳ hạ thấp hông, 
   assert.ok(poseJoints('sit', 0, 1, 1).hipY < 0.3);
   assert.ok(poseJoints('kneel', 0, 0, 0).hipY < 0.6);
   assert.ok(poseJoints('sit', 0, 1, 1).robeScale < 0.5);
+});
+
+test('lạy: gối đứng yên trên sàn suốt nhịp lạy, lúc cúi hẳn hông ngồi xuống gót và lưng gập', () => {
+  let minHip = 9;
+  let maxSpine = 0;
+  for (let t = 0; t < LAY_PERIOD; t += 0.05) {
+    const j = poseJoints('kneel', 0, t, t);
+    // tâm gối = hông + khớp háng (-0.03) + đùi 0.43 xoay theo góc đùi (âm = ra trước)
+    const ky = j.hipY - 0.03 - 0.43 * Math.cos(j.thighL);
+    const kz = j.hipZ + 0.43 * Math.sin(-j.thighL);
+    assert.ok(Math.abs(ky - 0.07) < 0.005, `gối cao ${ky.toFixed(3)} lúc ${t.toFixed(2)}s`);
+    assert.ok(Math.abs(kz - 0.02) < 0.005, `gối trượt ${kz.toFixed(3)} lúc ${t.toFixed(2)}s`);
+    // ống chân nằm ngang sàn
+    assert.ok(Math.abs(j.thighL + j.kneeL - Math.PI / 2) < 0.06);
+    minHip = Math.min(minHip, j.hipY);
+    maxSpine = Math.max(maxSpine, j.spine);
+  }
+  assert.ok(minHip < 0.26, 'ngồi xuống gót');
+  assert.ok(maxSpine > 1.6, 'cúi tới trán chạm đất');
+  // quỳ tụng kinh: lưng thẳng, không cúi lạy
+  for (let t = 0; t < 10; t += 0.5) assert.ok(poseJoints('chant', 0, t, t).spine < 0.2);
 });
 
 test('nghi thức: mỗi tông có ≥ 3 bài, câu không rỗng, có chuông kết thúc', () => {

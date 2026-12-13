@@ -26,11 +26,26 @@ export interface Joints {
   elbowR: number;
   /** Tỉ lệ chiều dài áo phủ (co lại khi ngồi/quỳ để không xuyên sàn). */
   robeScale: number;
+  /** Hông lùi (âm) / tiến (dương) so với chỗ đứng (m) — ngồi xuống gót khi lạy mà gối không trượt. */
+  hipZ: number;
+  /** Xoay vai ngược hông khi đi (radian, quanh trục đứng). */
+  twist: number;
+  /** Nghiêng hông sang bên khi dồn trọng lượng lên một chân. */
+  sway: number;
+  /** Xoay mặt phẳng vung tay quanh trục đứng của vai (tay trái/phải đối xứng). */
+  armYawL: number;
+  armYawR: number;
+  /** Gập cổ tay (dương = lòng bàn tay ngửa lên khi tay duỗi trước). */
+  wristL: number;
+  wristR: number;
+  /** Cộng thêm vào góc cổ chân (bàn chân duỗi ra sau khi quỳ). */
+  ankle: number;
 }
 
 const NEUTRAL: Joints = {
   hipY: 0.95, spine: 0, head: 0, thighL: 0, thighR: 0, thighRollL: 0, thighRollR: 0, kneeL: 0.04, kneeR: 0.04,
   armL: 0.04, armR: 0.04, armRollL: 0.08, armRollR: 0.08, elbowL: -0.15, elbowR: -0.15, robeScale: 1,
+  hipZ: 0, twist: 0, sway: 0, armYawL: 0, armYawR: 0, wristL: 0, wristR: 0, ankle: 0,
 };
 
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -51,6 +66,37 @@ export function blendJoints(cur: Joints, target: Joints, dt: number, rate = 12):
     if (typeof v === 'number') (cur as unknown as Record<string, number>)[k] += (v - (cur as unknown as Record<string, number>)[k]) * a;
   }
   return cur;
+}
+
+/** Một lạy (giây): crowd.ts tính thời gian lạy ba lạy theo số này. */
+export const LAY_PERIOD = 5.6;
+/** Độ cao tâm gối (m) khi quỳ — ống chân nằm trên sàn. */
+const KNEE_Y = 0.07;
+type ArmKeys = Pick<Joints, 'armL' | 'armR' | 'armRollL' | 'armRollR' | 'armYawL' | 'armYawR' | 'elbowL' | 'elbowR' | 'wristL' | 'wristR'>;
+const arms = (arm: number, roll: number, yaw: number, elbow: number, wrist: number): ArmKeys => ({
+  armL: arm, armR: arm, armRollL: roll, armRollR: roll, armYawL: yaw, armYawR: yaw, elbowL: elbow, elbowR: elbow, wristL: wrist, wristR: wrist,
+});
+// Các thế tay (tìm bằng động học ngược trên chính khung xương people.ts, xem scripts trong PR):
+/** Chắp tay trước ngực (búp sen). */
+const CHEST = arms(-0.75, -0.42, 0, -1.75, 0);
+/** Chắp tay ngang trán. */
+const BROW = arms(-1.2, -0.38, 0, -1.95, 0);
+/** Cúi nửa chừng: hai tay trượt xuống trước gối. */
+const REACH = arms(-1.08, 0.68, -0.2, -0.29, -1.16);
+/** Trán chạm đất: hai cẳng tay đặt trên sàn hai bên đầu, lòng bàn tay úp. */
+const FLOOR = arms(-1.19, 0.53, 0.62, -2.43, -0.03);
+const ARM_KEYS = Object.keys(CHEST) as (keyof ArmKeys)[];
+/** Ghi thế tay nội suy a→b (t: 0..1) vào j; a có thể chính là j. */
+function mixArms(j: Joints, a: ArmKeys, b: ArmKeys, t: number): void {
+  for (const k of ARM_KEYS) j[k] = a[k] + (b[k] - a[k]) * t;
+}
+/** Quỳ thẳng: gối chạm sàn, ống chân nằm ra sau, mu bàn chân áp sàn. */
+function kneelBase(j: Joints): void {
+  j.thighL = j.thighR = -0.05;
+  j.kneeL = j.kneeR = Math.PI / 2 + 0.05;
+  j.hipY = KNEE_Y + 0.03 + 0.43 * Math.cos(0.05);
+  j.ankle = Math.PI - 0.12;
+  j.robeScale = 0.66;
 }
 
 /** `out` (tuỳ chọn): ghi đè vào object có sẵn — vòng vẽ mỗi khung dùng lại 1 object, không tạo rác. */
@@ -99,17 +145,42 @@ export function poseJoints(pose: Pose, phase: number, poseT: number, t: number, 
       break;
     }
     case 'kneel': {
-      // Quỳ, chắp tay rồi cúi lạy sát đất
-      const b = bowCycle(poseT, 4.2);
-      j.hipY = 0.53 - b * 0.12;
-      j.thighL = j.thighR = -0.05 - b * 0.35;
-      j.kneeL = j.kneeR = Math.PI / 2 + b * 0.35;
-      j.spine = 0.1 + b * 1.15;
-      j.head = 0.1 + b * 0.3;
-      j.armL = j.armR = -0.7 - b * 0.85;
-      j.armRollL = j.armRollR = -0.35 + b * 0.25;
-      j.elbowL = j.elbowR = -1.6 + b * 1.4;
-      j.robeScale = 0.66;
+      // Lạy (ngũ thể đầu địa) theo nhịp LAY_PERIOD: quỳ thẳng chắp tay trước ngực → nâng tay lên trán →
+      // ngồi xuống gót, cúi người, hai tay đặt xuống sàn → trán chạm đất (giữ) → trở lại quỳ thẳng.
+      // Gối giữ nguyên chỗ trên sàn: hông lùi dần ra sau (hipZ) theo góc đùi.
+      const p = (poseT % LAY_PERIOD) / LAY_PERIOD;
+      let raise: number; // 0 = tay trước ngực, 1 = tay chắp ngang trán
+      let down: number; // 0 = quỳ thẳng, 0.5 = cúi nửa chừng (tay trượt xuống gối), 1 = trán chạm đất
+      if (p < 0.1) (raise = 0), (down = 0);
+      else if (p < 0.24) (raise = ease((p - 0.1) / 0.14)), (down = 0);
+      else if (p < 0.3) (raise = 1), (down = 0);
+      else if (p < 0.52) (raise = 1 - ease((p - 0.3) / 0.12)), (down = ease((p - 0.3) / 0.22));
+      else if (p < 0.74) (raise = 0), (down = 1);
+      else (raise = 0), (down = 1 - ease((p - 0.74) / 0.22));
+      kneelBase(j);
+      const th = -0.05 - 1.2 * down; // đùi: thẳng đứng → nằm ra trước (ngồi lên gót)
+      j.thighL = j.thighR = th;
+      j.kneeL = j.kneeR = Math.PI / 2 - th; // ống chân luôn nằm sát sàn, mũi chân duỗi ra sau
+      j.hipY = KNEE_Y + 0.03 + 0.43 * Math.cos(th);
+      j.hipZ = 0.02 - 0.43 * Math.sin(-th);
+      j.spine = 0.08 * (1 - down) + 1.72 * down;
+      j.head = 0.08 + 0.22 * down - 0.1 * raise;
+      // tay: chắp trước ngực → chắp ngang trán; khi cúi thì nội suy về tư thế giữa (tay trượt xuống gối) rồi úp xuống sàn
+      mixArms(j, CHEST, BROW, raise);
+      if (down > 0) {
+        if (down < 0.5) mixArms(j, j, REACH, down * 2);
+        else mixArms(j, REACH, FLOOR, (down - 0.5) * 2);
+      }
+      j.robeScale = 0.66 - 0.2 * down;
+      break;
+    }
+    case 'chant': {
+      // Quỳ thẳng tụng kinh: lưng thẳng, chắp tay trước ngực, thở đều, khẽ cúi đầu theo nhịp
+      kneelBase(j);
+      const nod = Math.max(0, Math.sin(poseT * 1.6)) ** 4;
+      j.spine = 0.06 + breath * 0.6;
+      j.head = 0.12 + nod * 0.12;
+      mixArms(j, CHEST, CHEST, 0);
       break;
     }
     case 'sit': {

@@ -24,6 +24,11 @@ export function applyDaylight(engine: EngineHost, style: ResolvedStyle, radius: 
     azim: style.sun.azim,
     radius,
   });
+  if (!engine.scene.environment) {
+    // Không có bản đồ môi trường (điện thoại): thêm ánh sáng dội ấm thay phần sáng gián tiếp mà PMREM mang lại,
+    // nếu không mặt khuất nắng, trần điện, bàn thờ đỏ thành mảng đen. Đèn bán cầu không tốn ngân sách đèn điểm.
+    engine.scene.add(new THREE.HemisphereLight(mixHex(0xfff0dc, NIGHT.hemiSky, nt * 0.5), mixHex(0x9a8068, 0x403850, nt * 0.6), 1.5));
+  }
   addSky(engine.scene, skyTop, skyBottom, sunDir, mixHex(P.fog, NIGHT.fog, nt), style.fogDensity * (1 + nt * 0.4));
   engine.scene.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;

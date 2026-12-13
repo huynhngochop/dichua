@@ -98,7 +98,7 @@ const PARTS: PartDef[] = [
   { bind: 'bracelet', slot: 'bracelet', paired: false, geo: () => new THREE.TorusGeometry(0.04, 0.009, 6, 20) },
   { bind: 'thigh', slot: 'bottom', paired: true, geo: () => capsule(0.075, 0.3) },
   { bind: 'shin', slot: 'bottom', paired: true, geo: () => capsule(0.055, 0.32) },
-  { bind: 'foot', slot: 'shoes', paired: true, geo: () => at(new THREE.BoxGeometry(0.09, 0.06, 0.23), 0, -0.03, 0.05) },
+  { bind: 'foot', slot: 'shoes', paired: true, geo: () => merge([at(S(1, 12, 8), 0, -0.035, 0.06, 0.048, 0.034, 0.12), at(S(1, 10, 6), 0, -0.03, -0.035, 0.04, 0.035, 0.05)]) }, // bàn chân bo tròn + gót
 ];
 
 /** Người dựng bằng code: mỗi bộ phận là 1 InstancedMesh dùng chung cho mọi người ⇒ ~20 draw call cho cả đám đông. */
@@ -176,9 +176,11 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
   const rx = new THREE.Matrix4();
   const rz = new THREE.Matrix4();
   const tr = new THREE.Matrix4();
-  const joint = (dst: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, pitch = 0, roll = 0) => {
+  const ry = new THREE.Matrix4();
+  const joint = (dst: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, pitch = 0, roll = 0, yaw = 0) => {
     tr.makeTranslation(x, y, z);
     dst.multiplyMatrices(parent, tr);
+    if (yaw) dst.multiply(ry.makeRotationY(yaw));
     if (roll) dst.multiply(rz.makeRotationZ(roll));
     if (pitch) dst.multiply(rx.makeRotationX(pitch));
     return dst;
@@ -227,25 +229,25 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         root.setPosition(a.x, a.y, a.z);
         root.multiply(tmp.makeScale(k, k, k));
 
-        joint(pelvis, root, 0, J.hipY, 0);
-        joint(spine, pelvis, 0, 0.06, 0, J.spine);
+        joint(pelvis, root, 0, J.hipY, J.hipZ, 0, J.sway, -J.twist * 0.4);
+        joint(spine, pelvis, 0, 0.06, 0, J.spine, -J.sway * 0.6, J.twist);
         joint(neck, spine, 0, 0.5, 0);
         joint(head, neck, 0, 0.08, 0, J.head);
         const sw = fem ? 0.172 : 0.2;
-        joint(shL, spine, sw, 0.44, 0, J.armL, J.armRollL);
-        joint(shR, spine, -sw, 0.44, 0, J.armR, -J.armRollR);
+        joint(shL, spine, sw, 0.44, 0, J.armL, J.armRollL, J.armYawL);
+        joint(shR, spine, -sw, 0.44, 0, J.armR, -J.armRollR, -J.armYawR);
         joint(elL, shL, 0, -0.3, 0, J.elbowL);
         joint(elR, shR, 0, -0.3, 0, J.elbowR);
-        joint(haL, elL, 0, -0.26, 0);
-        joint(haR, elR, 0, -0.26, 0);
+        joint(haL, elL, 0, -0.26, 0, J.wristL);
+        joint(haR, elR, 0, -0.26, 0, J.wristR);
         const hw = fem ? 0.1 : 0.095;
         joint(hiL, pelvis, hw, -0.03, 0, J.thighL, J.thighRollL);
         joint(hiR, pelvis, -hw, -0.03, 0, J.thighR, J.thighRollR);
         joint(knL, hiL, 0, -0.43, 0, J.kneeL);
         joint(knR, hiR, 0, -0.43, 0, J.kneeR);
         // bàn chân giữ phẳng so với mặt đất khi đứng/đi
-        joint(anL, knL, 0, -0.42, 0, -(J.thighL + J.kneeL) * (a.pose === 'sit' ? 0.2 : 1));
-        joint(anR, knR, 0, -0.42, 0, -(J.thighR + J.kneeR) * (a.pose === 'sit' ? 0.2 : 1));
+        joint(anL, knL, 0, -0.42, 0, -(J.thighL + J.kneeL) * (a.pose === 'sit' ? 0.2 : 1) + J.ankle);
+        joint(anR, knR, 0, -0.42, 0, -(J.thighR + J.kneeR) * (a.pose === 'sit' ? 0.2 : 1) + J.ankle);
 
         const w = fem ? 1.08 : 1;
         put('pelvis', s, out.multiplyMatrices(pelvis, tmp.makeScale(w, 1, 1)));
@@ -259,7 +261,7 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         put('hairBun', s, look.hair === 'bun' ? head : null);
         put('hairLong', s, look.hair === 'long' ? head : null);
         if (L.robe && L.robeLen > 0) {
-          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : a.pose === 'kneel' ? 1.35 : 1));
+          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : a.pose === 'kneel' || a.pose === 'chant' ? 1.35 : 1));
           out.multiplyMatrices(pelvis, tr.makeTranslation(0, 0.1, 0)).multiply(tmp);
           put('robe', s, out);
         } else put('robe', s, null);
