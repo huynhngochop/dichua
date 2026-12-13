@@ -24,7 +24,8 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 - Có 2 mức chất lượng (`detectQuality`): bản `low` không bóng đổ, DPR ≤ 1.25, ít cây, ≤ 1 point light.
   Bản `low` dùng `Kit({ cheap: true })` ⇒ bề mặt thường là Lambert (vàng/đồng giữ PBR); tượng điêu khắc / tóc xoắn giảm đa giác theo `ctx.lite`.
 - App: `ExpoEngine` vẽ vào khung phụ theo `quality.dpr` (thấp 1.25, cao 1.75 điểm ảnh / điểm) rồi phóng lên; tối đa 60 khung/giây, 30 khi có bảng che (`setFpsCap`).
-- Cảnh chùa gộp theo 2 vùng (`hallRoot`, `yardRoot`): đồ mới đặt đúng vùng; trong điện nhìn vào bàn thờ thì ẩn vùng sân.
+- Cảnh chùa gộp theo 3 vùng (`hallRoot` vỏ điện + đèn, `interiorRoot` đồ trong điện, `yardRoot`): đồ mới đặt đúng vùng; trong điện nhìn vào bàn thờ thì ẩn vùng sân; ngoài điện (cửa đóng hoặc ở xa) thì ẩn đồ trong điện. Đèn luôn ở `hallRoot` (ẩn đèn ⇒ dịch lại shader).
+- Tượng lộ thiên ngoài sân dựng với `{ ...ctx, far: true }` ⇒ điêu khắc thô hơn một bậc (`farRes`).
 - `optimizeStatic` giữ chỉ số (indexed). Không cấp phát trong vòng mỗi khung (dùng lại Vector/Matrix/Joints); A* dùng lại bộ đệm, mỗi khung tối đa 2 NPC tính việc.
 - Đổi độ phân giải điêu khắc ⇒ tăng `SCULPT_VERSION` (app tự xoá file cũ).
 - Mọi trang 3D phải trả về cleanup gọi `scene.dispose()` + `engine.dispose()` (giải phóng GPU).

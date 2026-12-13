@@ -78,7 +78,7 @@ export function addOutdoorBuddha(parent: THREE.Object3D, ctx: BuildCtx, x: numbe
   mesh(parent, cyl(R + 0.2, R + 0.3, 0.35, 32), stone, x, 0.525, z);
   mesh(parent, cyl(R - 0.1, R, 0.5, 32), stone, x, 0.95, z);
   mesh(parent, new THREE.TorusGeometry(R - 0.05, 0.05, 6, 48), trim, x, 1.2, z, { rx: Math.PI / 2, shadow: false });
-  addBuddha(parent, ctx, ctx.style.statue, height, x, 1.2, z);
+  addBuddha(parent, { ...ctx, far: true }, ctx.style.statue, height, x, 1.2, z); // luôn nhìn từ xa ⇒ điêu khắc thô hơn
   ctx.nav?.circle(x, z, R + 0.75);
   // chỗ đứng chiêm bái trước tượng
   ctx.nav?.spot({ kind: 'view', x, z: z + R + 1.6, yaw: Math.PI });

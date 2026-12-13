@@ -3,7 +3,7 @@ import { lathe } from './geo';
 import { cone, cyl, mesh, sph, type BuildCtx } from './ctx';
 import { petalGeometry } from './offerings';
 import { addSculptedHead } from './face';
-import { buddhaBody, standingBody, type Sculpted } from './sculpt';
+import { buddhaBody, sculptRes, standingBody, type Sculpted } from './sculpt';
 import type { StatueKind } from './styles';
 
 function sculptMesh(s: Sculpted): THREE.BufferGeometry {
@@ -60,7 +60,7 @@ export function addBuddha(parent: THREE.Object3D, ctx: BuildCtx, kind: StatueKin
 
   // Thân điêu khắc liền khối (SDF → Surface Nets): kiết già, ấn thiền định / xúc địa, y cà sa có nếp
   const mudra = kind === 'theravada' ? 'earth' : 'dhyana';
-  mesh(g, kit.track(sculptMesh(buddhaBody(mudra, kind === 'theravada', low || !!ctx.lite))), bodyAO);
+  mesh(g, kit.track(sculptMesh(buddhaBody(mudra, kind === 'theravada', sculptRes(ctx)))), bodyAO);
   // Đầu có khuôn mặt (mắt khép, mũi, môi, cằm), tai dài, tóc xoắn ốc, nhục kế, bạch hào
   addSculptedHead(g, ctx, body, 0, 2.62, 0.05, 0.74, { curls: true, ushnisha: kind === 'theravada' ? 'flame' : 'round', urna: kind !== 'theravada', aoMat: bodyAO });
   // Ba ngấn cổ (tam đạo)
@@ -104,7 +104,7 @@ export function addGuanyin(parent: THREE.Object3D, ctx: BuildCtx, height: number
   const white = kit.std(0xf3f0ea, { rough: 0.45 });
   const seg = low ? 10 : 24;
   mesh(g, cyl(0.7, 0.8, 0.3, seg), kit.std(0xe8b6b9, { rough: 0.6 }), 0, 0.15, 0);
-  mesh(g, kit.track(sculptMesh(standingBody('guanyin', low || !!ctx.lite))), kit.std(0xf3f0ea, { rough: 0.45, vcolor: true }));
+  mesh(g, kit.track(sculptMesh(standingBody('guanyin', sculptRes(ctx)))), kit.std(0xf3f0ea, { rough: 0.45, vcolor: true }));
   addSculptedHead(g, ctx, white, 0, 3.15, 0.02, 0.5, { curls: false, ushnisha: 'none', bun: true, urna: true, aoMat: kit.std(0xf3f0ea, { rough: 0.45, vcolor: true }) });
   // Khăn choàng trùm đầu, chừa mặt
   const veil = [[0.27, 0], [0.29, 0.12], [0.24, 0.3], [0.12, 0.42], [0, 0.45]].map(([r, h]) => new THREE.Vector2(r, h));
@@ -130,7 +130,7 @@ export function addKsitigarbha(parent: THREE.Object3D, ctx: BuildCtx, height: nu
   const seg = low ? 10 : 24;
   mesh(g, cyl(0.7, 0.8, 0.3, seg), kit.std(0xe8b6b9, { rough: 0.6 }), 0, 0.15, 0);
   // Áo cà sa phủ thân + vạt chéo vai
-  mesh(g, kit.track(sculptMesh(standingBody('ksitigarbha', low || !!ctx.lite))), kit.gold(ctx.style.palette.gold, 0.32, true)); // tượng thếp vàng toàn thân
+  mesh(g, kit.track(sculptMesh(standingBody('ksitigarbha', sculptRes(ctx)))), kit.gold(ctx.style.palette.gold, 0.32, true)); // tượng thếp vàng toàn thân
   // Đầu tròn (tướng tỳ kheo) có khuôn mặt, tai dài
   addSculptedHead(g, ctx, gold, 0, 3.13, 0.02, 0.52, { curls: false, ushnisha: 'none', urna: true, aoMat: kit.gold(ctx.style.palette.gold, 0.32, true) });
   // Ngọc minh châu (tay trái, trước ngực)

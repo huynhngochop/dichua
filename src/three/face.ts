@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mesh, type BuildCtx } from './ctx';
-import { sculptedHead } from './sculpt';
+import { sculptedHead, sculptRes, type SculptRes } from './sculpt';
 
 /**
  * Đầu tượng Phật / Bồ Tát dựng thủ tục (không file model): khối đầu điêu khắc bằng SDF (sculpt.ts) —
@@ -17,8 +17,8 @@ const CY = 0.05;
 const CZ = -0.03;
 
 /** Khối đầu điêu khắc (SDF, xem sculpt.ts): BufferGeometry đơn vị đầu cao 1, kèm bóng khuất nướng sẵn. */
-export function headGeometry(high: boolean): THREE.BufferGeometry {
-  const h = sculptedHead(high);
+export function headGeometry(res: SculptRes): THREE.BufferGeometry {
+  const h = sculptedHead(res);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(h.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(h.nor, 3));
@@ -45,13 +45,14 @@ export interface HeadOpts {
 export function addSculptedHead(parent: THREE.Object3D, ctx: BuildCtx, mat: THREE.Material, x: number, y: number, z: number, size: number, o: HeadOpts): THREE.Group {
   const { kit } = ctx;
   // máy yếu (lite): tóc xoắn / nhục kế / búi tóc ít đa giác hơn — đầu tượng nhỏ trên màn hình, khác biệt khó thấy
-  const high = ctx.lod !== 'low' && !ctx.lite;
+  const res = sculptRes(ctx);
+  const high = res === 'hi';
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.scale.setScalar(size);
   parent.add(g);
   // mặt, tai dài có dái tai, cổ: một khối điêu khắc liền
-  mesh(g, kit.track(headGeometry(high)), o.aoMat ?? mat);
+  mesh(g, kit.track(headGeometry(res)), o.aoMat ?? mat);
 
   // Bạch hào
   if (o.urna) mesh(g, kit.track(new THREE.SphereGeometry(0.02, 8, 6)), mat, 0, 0.115, 0.405, { shadow: false });

@@ -4,6 +4,8 @@
  * nếp y áo là gợn trên chính bề mặt. Không cần file model; tính một lần, cache mảng số theo khoá.
  */
 
+import type { BuildCtx } from './ctx';
+
 export type SDF = (x: number, y: number, z: number) => number;
 
 const len3 = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
@@ -468,28 +470,47 @@ function cached(key: string, make: () => Sculpted): Sculpted {
   return s;
 }
 
+/**
+ * Độ mịn điêu khắc: `hi` máy khoẻ, `lo` máy yếu (mặc định trên app), `far` tượng đứng xa camera
+ * (tượng lộ thiên ngoài sân — luôn nhìn từ xa ⇒ ít hơn ~55% tam giác, khác biệt không thấy được).
+ * Khoá cache 'hi' / 'lo' giữ nguyên như trước để file đã lưu trên máy vẫn dùng được.
+ */
+export type SculptRes = 'hi' | 'lo' | 'far';
+/** Tượng ở xa ⇒ hạ một bậc độ mịn so với tượng trong điện. */
+export const farRes = (r: SculptRes): SculptRes => (r === 'hi' ? 'lo' : 'far');
+/** Độ mịn điêu khắc theo ngữ cảnh dựng (máy yếu ⇒ lo, tượng ở xa ⇒ hạ thêm một bậc). */
+export function sculptRes(ctx: Pick<BuildCtx, 'lod' | 'lite' | 'far'>): SculptRes {
+  const r: SculptRes = ctx.lod === 'low' || ctx.lite ? 'lo' : 'hi';
+  return ctx.far ? farRes(r) : r;
+}
+const CELL = {
+  body: { hi: 0.04, lo: 0.05, far: 0.075 },
+  stand: { hi: 0.036, lo: 0.045, far: 0.068 },
+  // lo 0.03 ≈ 9k tam giác, hi 0.02 ≈ 21k (trước 0.022 / 0.016 ⇒ 17k / 33k, nặng hơn cả thân tượng), far ≈ 4k
+  head: { hi: 0.02, lo: 0.03, far: 0.045 },
+} as const;
+
 /** Thân tượng (cache theo kiểu ấn + độ phân giải): lần sau vào chùa khác không phải tính lại. */
-export function buddhaBody(mudra: 'dhyana' | 'earth', rightShoulderBare: boolean, low: boolean): Sculpted {
-  return cached(`body-${mudra}-${rightShoulderBare ? 1 : 0}-${low ? 'lo' : 'hi'}`, () => {
+export function buddhaBody(mudra: 'dhyana' | 'earth', rightShoulderBare: boolean, res: SculptRes): Sculpted {
+  return cached(`body-${mudra}-${rightShoulderBare ? 1 : 0}-${res}`, () => {
     const f = buddhaBodySDF(mudra, rightShoulderBare);
-    return bakeAO(f, surfaceNets(f, [-1.3, 0.6, -0.65], [1.3, 2.38, 1.0], low ? 0.05 : 0.04));
+    return bakeAO(f, surfaceNets(f, [-1.3, 0.6, -0.65], [1.3, 2.38, 1.0], CELL.body[res]));
   });
 }
 
 /** Thân Bồ Tát đứng (cache như buddhaBody). */
-export function standingBody(pose: 'guanyin' | 'ksitigarbha', low: boolean): Sculpted {
-  return cached(`stand-${pose}-${low ? 'lo' : 'hi'}`, () => {
+export function standingBody(pose: 'guanyin' | 'ksitigarbha', res: SculptRes): Sculpted {
+  return cached(`stand-${pose}-${res}`, () => {
     const f = standingBodySDF(pose);
-    return bakeAO(f, surfaceNets(f, [-0.8, 0.26, -0.5], [0.8, 2.98, 0.62], low ? 0.045 : 0.036), 0.035);
+    return bakeAO(f, surfaceNets(f, [-0.8, 0.26, -0.5], [0.8, 2.98, 0.62], CELL.stand[res]), 0.035);
   });
 }
 
 /** Đầu tượng (cache theo độ phân giải). */
-export function sculptedHead(high: boolean): Sculpted {
-  return cached(`head-${high ? 'hi' : 'lo'}`, () => {
+export function sculptedHead(res: SculptRes): Sculpted {
+  return cached(`head-${res}`, () => {
     const f = headSDF();
-    // lite 0.03 ≈ 9k tam giác, cao 0.02 ≈ 21k (trước 0.022 / 0.016 ⇒ 17k / 33k, nặng hơn cả thân tượng)
-    return bakeAO(f, surfaceNets(f, [-0.5, -0.62, -0.5], [0.5, 0.56, 0.56], high ? 0.02 : 0.03), 0.02, 1.4);
+    return bakeAO(f, surfaceNets(f, [-0.5, -0.62, -0.5], [0.5, 0.56, 0.56], CELL.head[res]), 0.02, 1.4);
   });
 }
 
@@ -498,10 +519,16 @@ export function sculptedHead(high: boolean): Sculpted {
  * bản đồ (mỗi nhịp một việc) để khi mở chùa không phải tính nữa. `lite` = máy dùng mức đồ hoạ thấp.
  */
 export function warmSculptJobs(lite: boolean, theravada: boolean): (() => void)[] {
+  const r: SculptRes = lite ? 'lo' : 'hi';
+  const mudra = theravada ? 'earth' : 'dhyana';
   return [
-    () => buddhaBody(theravada ? 'earth' : 'dhyana', theravada, lite),
-    () => sculptedHead(!lite),
-    () => standingBody('guanyin', lite),
-    () => standingBody('ksitigarbha', lite),
+    () => buddhaBody(mudra, theravada, r),
+    () => sculptedHead(r),
+    () => standingBody('guanyin', r),
+    () => standingBody('ksitigarbha', r),
+    // tượng lộ thiên ngoài sân (bản thô hơn, tính rất nhanh)
+    () => buddhaBody(mudra, theravada, farRes(r)),
+    () => sculptedHead(farRes(r)),
+    () => standingBody('guanyin', farRes(r)),
   ];
 }

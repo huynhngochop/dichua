@@ -130,6 +130,9 @@ export interface TempleScene {
   stats: { before: number; after: number };
 }
 
+/** Đứng ngoài cách ô cửa đang mở trong khoảng này (m, bình phương) thì vẫn vẽ nội thất để nhìn lọt vào. */
+const INTERIOR_PEEK2 = 18 * 18;
+
 const POSES: Pose[] = ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer', 'sweep', 'scoop'];
 
 /** Dựng toàn cảnh một ngôi chùa: chánh điện + sân vườn + bầu trời + khách viếng. */
@@ -174,7 +177,10 @@ export async function createTempleScene(
   // ngoài sân thì frustum culling loại được khối điện khi quay lưng lại.
   const hallRoot = new THREE.Group();
   const yardRoot = new THREE.Group();
-  root.add(hallRoot, yardRoot);
+  // Vùng thứ 3: nội thất chánh điện (5 pho tượng điêu khắc ≈ một nửa số tam giác của cả chùa).
+  // Đứng ngoài sân, cửa đóng hoặc ở xa ⇒ ẩn hẳn (không thấy được bên trong mà vẫn tốn GPU vẽ).
+  const interiorRoot = new THREE.Group();
+  root.add(hallRoot, yardRoot, interiorRoot);
   const smoke = new Smoke(ctx);
   engine.scene.add(smoke.points);
 
@@ -189,6 +195,15 @@ export async function createTempleScene(
   };
   const hallZ = -(8 + style.size * 3);
   const hall = buildHall(hallRoot, interiorCtx, smoke, 0, hallZ);
+  // Đèn trong điện giữ ở vùng vỏ điện: ẩn / hiện đèn làm đổi số đèn ⇒ three.js biên dịch lại shader (giật)
+  const lights: THREE.Light[] = [];
+  hall.interior.traverse((o) => (o as THREE.Light).isLight && lights.push(o as THREE.Light));
+  for (const l of lights) {
+    hallRoot.attach(l);
+    const tgt = (l as THREE.SpotLight).target;
+    if (tgt && tgt.parent && tgt.parent !== hallRoot) hallRoot.attach(tgt);
+  }
+  interiorRoot.attach(hall.interior);
   mark('điện');
   await progress(0.4, 'Bày sân vườn, cây cối');
   const garden = buildGarden(yardRoot, ctx, hall, hallZ);
@@ -201,7 +216,8 @@ export async function createTempleScene(
   const day = applyDaylight(engine, style, radius, opts.hour);
   const sh = optimizeStatic(hallRoot);
   const sy = optimizeStatic(yardRoot);
-  const stats = { before: sh.before + sy.before, after: sh.after + sy.after };
+  const si = optimizeStatic(interiorRoot);
+  const stats = { before: sh.before + sy.before + si.before, after: sh.after + sy.after + si.after };
   mark('gộp');
   await progress(0.8, 'Mở lối đi, đón khách');
 
@@ -384,7 +400,10 @@ export async function createTempleScene(
     view.update(crowd.agents, time);
     // ẩn vùng sân khi camera ở trong điện và nhìn vào trong (cửa ở sau lưng ⇒ sân không lọt vào khung hình)
     const cp = engine.camera.position;
-    yardRoot.visible = !(inHall(cp.x, cp.z) && c.target.z - cp.z < -0.3 && Math.abs(c.target.x - cp.x) < Math.abs(c.target.z - cp.z) * 1.2);
+    const camInHall = inHall(cp.x, cp.z);
+    yardRoot.visible = !(camInHall && c.target.z - cp.z < -0.3 && Math.abs(c.target.x - cp.x) < Math.abs(c.target.z - cp.z) * 1.2);
+    // nội thất: chỉ vẽ khi camera trong điện, hoặc đứng gần một ô cửa đang mở (nhìn lọt vào trong)
+    interiorRoot.visible = camInHall || hall.doors.some((d) => d.open > 0.02 && cp.distanceToSquared(d.center) < INTERIOR_PEEK2);
     updateDoors(hall.doors, crowd.agents, dt);
     if (tapT >= 0) {
       tapT += dt;

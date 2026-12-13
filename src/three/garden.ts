@@ -188,7 +188,7 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
     nav?.spot({ kind: 'view', x: -(courtW / 2 - 0.8), z: courtMidZ + rz * 0.6, yaw: -Math.PI / 2 });
     if (guanyin) {
       mesh(parent, cyl(1, 1.2, 0.8, 16), kit.std(P.stone, { map: 'stone' }), px, 0.4, courtMidZ);
-      addGuanyin(parent, ctx, 3.4, px, 0.8, courtMidZ, Math.PI / 2);
+      addGuanyin(parent, { ...ctx, far: true }, 3.4, px, 0.8, courtMidZ, Math.PI / 2); // tượng ngoài sân: điêu khắc thô hơn
     }
   }
 
