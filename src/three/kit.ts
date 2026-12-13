@@ -172,6 +172,65 @@ export class Kit {
     return m;
   }
 
+  /** Texture phướn dọc: mỗi chữ một dòng, viền kim, hoa sen trên đầu, tua đuôi én dưới (nền trong suốt ngoài đuôi). */
+  textBanner(words: string[], fg = '#f4d27a', bg = '#8e1a14'): THREE.Material {
+    const key = 'banner:' + words.join('|') + fg + bg;
+    let m = this.mats.get(key);
+    if (m) return m;
+    const w = 192;
+    const h = 1024;
+    const surf = makeSurface(w, h);
+    const g = surf.ctx;
+    const tail = 110;
+    g.fillStyle = bg;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(w, 0);
+    g.lineTo(w, h);
+    g.lineTo(w / 2, h - tail);
+    g.lineTo(0, h);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = fg;
+    g.lineWidth = 8;
+    g.strokeRect(16, 16, w - 32, h - tail - 40);
+    // hoa sen nhỏ trên đầu phướn
+    g.fillStyle = fg;
+    for (let i = -2; i <= 2; i++) {
+      // cánh sen: hai đường cong từ gốc lên ngọn, nghiêng dần ra hai bên
+      const bx = w / 2 + i * 6;
+      const tx = w / 2 + i * 26;
+      const ty = 44 + Math.abs(i) * 14;
+      g.beginPath();
+      g.moveTo(bx, 112);
+      g.quadraticCurveTo(tx - 22, (112 + ty) / 2, tx, ty);
+      g.quadraticCurveTo(tx + 22, (112 + ty) / 2, bx, 112);
+      g.closePath();
+      g.fill();
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const top = 140;
+    const span = h - tail - 60 - top;
+    const step = span / words.length;
+    let size = Math.min(Math.floor(step * 0.62), 64);
+    g.font = `700 ${size}px "Noto Serif", "Times New Roman", serif`;
+    for (const wd of words) while (g.measureText(wd).width > w - 48 && size > 14) {
+      size -= 2;
+      g.font = `700 ${size}px "Noto Serif", "Times New Roman", serif`;
+    }
+    words.forEach((wd, i) => g.fillText(wd, w / 2, top + step * (i + 0.5)));
+    const t = surf.toTexture();
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    this.extra.set(t, null);
+    m = this.cheap
+      ? new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75, metalness: 0.05 });
+    this.mats.set(key, m);
+    return m;
+  }
+
   /**
    * Vật liệu tán lá: thẻ có hình nhiều chiếc lá (nền trong suốt, cắt bằng alphaTest), 2 mặt.
    * `shape`: lá rộng (bồ đề, sứ), lá kim (thông, tùng), lá tre, tàu dừa/cau.

@@ -3,6 +3,7 @@ import { addLightShaft } from './atmosphere';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addHipRoof, addPolyRoof, addSpire, type Ornament } from './roofs';
 import { addBuddha, addGuanyin, addKsitigarbha } from './statue';
+import { buildOffering } from './offerings';
 import { box, cyl, group, mesh, sph, tube, type BuildCtx } from './ctx';
 import { addBell, addCandle, addCushions, addDonationBox, addDrum, addIncenseBurner, addRedLantern, type Bell, type IncenseBurner, type Smoke } from './props';
 
@@ -143,7 +144,7 @@ function furnish(
   g: THREE.Group,
   ctx: BuildCtx,
   smoke: Smoke | null,
-  o: { y0: number; backZ: number; frontZ: number; W: number; H: number; statueH: number; sideStatues: boolean; avoid?: [number, number][]; altarSlots?: (az: number) => AltarSlot[] },
+  o: { y0: number; backZ: number; frontZ: number; W: number; H: number; statueH: number; sideStatues: boolean; avoid?: [number, number][]; altarSlots?: (az: number) => AltarSlot[]; banners?: boolean },
 ): Pick<HallInfo, 'altar' | 'inside' | 'burner' | 'offering' | 'interior' | 'donateSlot' | 'overview' | 'sideAltars'> {
   const { kit, style } = ctx;
   const P = style.palette;
@@ -164,6 +165,7 @@ function furnish(
   if (!low && o.sideStatues) {
     for (const s of [-1, 1]) addBuddha(interior, ctx, style.statue, o.statueH * 0.6, s * o.W * 0.27, o.y0 + 0.74, az + 0.2);
   }
+  if (!low && ctx.nav) dressAltar(interior, ctx, o, az);
   // Bàn lễ + lư hương + nến
   const tz = az + 2.6;
   ctx.nav?.rect(0, tz, 1.65, 0.65);
@@ -230,6 +232,49 @@ function furnish(
     offering: new THREE.Vector3(0, o.y0 + 1.06, tz),
     donateSlot,
   };
+}
+
+/**
+ * Bàn Phật không còn là khối gỗ trơn: bình sen, mâm ngũ quả, đèn sen trên cấp dưới (như chùa thật),
+ * đôi phướn lụa thêu chữ treo hai bên tượng. Chỉ dựng khi có người đi lại (cảnh đầy đủ, không phải bản đồ thu nhỏ).
+ */
+function dressAltar(interior: THREE.Group, ctx: BuildCtx, o: { y0: number; W: number; H: number; statueH: number; banners?: boolean }, az: number): void {
+  const { kit } = ctx;
+  const ly = o.y0 + 0.76; // mặt cấp dưới
+  const fz = az + 1.05; // dải trước cấp dưới (cấp trên dừng ở az + 0.7)
+  const hw = (o.W * 0.55) / 2;
+  const put = (id: string, kind: 'flower' | 'fruit' | 'lamp', color: number, x: number, s: number) => {
+    const it = buildOffering(kit, id, kind, color);
+    it.userData.dynamic = false; // đồ tĩnh ⇒ gộp vào lô vẽ chung
+    it.position.set(x, ly, fz);
+    it.scale.setScalar(s);
+    interior.add(it);
+  };
+  for (const k of [-1, 1]) {
+    put('hoa-sen', 'flower', 0xf2a6b8, k * hw * 0.62, 1.35);
+    put('mam-ngu-qua', 'fruit', 0xff8c1a, k * hw * 0.3, 1.0);
+  }
+  put('den-sen', 'lamp', 0xffb347, 0, 1.2);
+  if (o.banners === false) return;
+  // Phướn: treo từ xà xuống, phía sau và hai bên tượng chính; thân hơi gợn sóng như lụa
+  const len = Math.min(o.H * 0.5, 3.2);
+  const bw = 0.62;
+  const geo = kit.track(new THREE.PlaneGeometry(bw, len, 1, 10));
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const t = 0.5 - pos.getY(i) / len; // 0 đầu phướn → 1 đuôi
+    pos.setZ(i, Math.sin(t * 5.2) * 0.05 * t);
+  }
+  geo.computeVertexNormals();
+  const rod = kit.gold(ctx.style.palette.gold, 0.35);
+  const words = [['PHẬT', 'PHÁP', 'VÔ', 'BIÊN'], ['TỪ', 'BI', 'HỶ', 'XẢ']];
+  const bx = Math.min(o.W * 0.19 + 0.55, hw - 0.3);
+  const by = o.y0 + o.H - 0.35 - len / 2;
+  const bz = az - 1.0;
+  [-1, 1].forEach((k, i) => {
+    mesh(interior, geo, kit.textBanner(words[i]), k * bx, by, bz, { shadow: false });
+    mesh(interior, cyl(0.025, 0.025, bw + 0.16, 6), rod, k * bx, by + len / 2 + 0.03, bz, { rz: Math.PI / 2, shadow: false });
+  });
 }
 
 /** Chỗ đặt 1 bàn thờ phụ (toạ độ nội bộ chánh điện; `ry` = hướng mặt bàn, 0 = quay ra cửa +z). */
@@ -414,6 +459,12 @@ function pagodaHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInf
   const avoid: [number, number][] = [];
   for (let i = 0; i <= style.bays; i++) for (const cz of [-D / 6, D / 6]) avoid.push([-W / 2 + i * bay, cz]);
   const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.55, sideStatues: style.size >= 2, avoid });
+  // Hoành phi trong điện, trên tượng chính (chữ Hán như chùa Việt)
+  if (!low && ctx.nav) {
+    const pw = Math.min(W * 0.22, 3.2);
+    mesh(f.interior, box(pw + 0.16, 0.74, 0.08), gold, 0, y0 + H - 0.5, -D / 2 + 0.2, { shadow: false });
+    mesh(f.interior, new THREE.PlaneGeometry(pw, 0.62), kit.textPlaque('大雄寶殿', zen ? '#f0d9a8' : '#f4d27a', zen ? '#3b2716' : '#6e1210', 768, 160), 0, y0 + H - 0.5, -D / 2 + 0.245, { shadow: false });
+  }
   let bell: Bell | undefined;
   bell = addBell(f.interior, ctx, -W / 2 + 1.6, y0, D / 2 - 1.8, 0.75, Math.PI / 2);
   if (!low) addDrum(f.interior, ctx, W / 2 - 1.6, y0, D / 2 - 1.8, 0.8, Math.PI / 2);
@@ -537,7 +588,7 @@ function khmerHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallInfo
   }
   if (style.size >= 2) addSpire(g, ctx, 0, topY + 0.1, 0, 1.2);
 
-  const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.6, sideStatues: style.size >= 2 });
+  const f = furnish(g, ctx, smoke, { y0, backZ: -D / 2, frontZ: D / 2, W, H, statueH: H * 0.6, sideStatues: style.size >= 2, banners: false });
   // Chuông đồng treo góc trước trái (thỉnh chuông trong chánh điện)
   const bell = addBell(f.interior, ctx, -W / 2 + 1.4, y0, D / 2 - 2, 0.7, Math.PI / 2);
   ctx.nav?.rect(-W / 2 + 1.4, D / 2 - 2, 0.2, 0.7);
@@ -737,7 +788,7 @@ function tibetanHall(g: THREE.Group, ctx: BuildCtx, smoke: Smoke | null): HallIn
   }
 
   const inner = D / 2 - t;
-  const f = furnish(g, ctx, smoke, { y0, backZ: -inner, frontZ: inner, W: W - 2 * t, H: H - 1.2, statueH: Math.min(H * 0.5, 4.2), sideStatues: style.size >= 2, avoid });
+  const f = furnish(g, ctx, smoke, { y0, backZ: -inner, frontZ: inner, W: W - 2 * t, H: H - 1.2, statueH: Math.min(H * 0.5, 4.2), sideStatues: style.size >= 2, avoid, banners: false });
   // Chuông đồng góc trước trái
   const bell = addBell(f.interior, ctx, -W / 2 + t + 1.4, y0, D / 2 - t - 1.8, 0.7, Math.PI / 2);
   ctx.nav?.rect(-W / 2 + t + 1.4, D / 2 - t - 1.8, 0.2, 0.7);
