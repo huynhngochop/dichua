@@ -98,6 +98,9 @@ if alive; then
   shot 06-ban-tho
   step "Góc Toàn điện" "tap_ui '[|]Toàn điện$'" 8
 
+  # trong điện có hơn 5 việc ⇒ dải đáy hiện 4 việc + "Thêm"; thỉnh chuông nằm trong bảng Thêm việc
+  step "Mở Thêm việc" "tap_ui '[|]Thêm việc$'" 3
+  shot 06b-them-viec
   step "Thỉnh chuông" "tap_ui '[|]Thỉnh chuông$'" 6
   shot 07-thinh-chuong
   audio_check "sau khi thỉnh chuông"

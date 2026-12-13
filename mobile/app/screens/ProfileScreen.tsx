@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { CATALOG, CATEGORY_LABEL } from '../../../src/data/catalog';
 import { DEMO_SECTS } from '../../../src/data/demo';
 import { journal, passport } from '../../../src/lib/progress';
@@ -145,6 +145,21 @@ export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: n
               <Text style={k.muted}>Thăm một ngôi chùa để nhận dấu đầu tiên.</Text>
             )}
           </View>
+          {/* Chia sẻ hộ chiếu: người chơi tự giới thiệu app cho bạn bè (lời rủ đi chùa cùng) */}
+          {stamps.length ? (
+            <View style={{ paddingHorizontal: 16, marginTop: 10 }}>
+              <Btn
+                label="Chia sẻ hộ chiếu chùa"
+                kind="ghost"
+                small
+                onPress={() =>
+                  void Share.share({
+                    message: `🪷 Hộ chiếu chùa của tôi có ${stamps.length} dấu: ${stamps.slice(-5).map((p) => p.name).join(', ')}${stamps.length > 5 ? '…' : ''}.\nCùng đi chùa, thắp hương, tụng kinh với tôi trên app Đi Chùa nhé!`,
+                  }).catch(() => {})
+                }
+              />
+            </View>
+          ) : null}
         </Section>
 
         <Section title="Ngày lành sắp tới">

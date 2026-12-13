@@ -25,7 +25,7 @@ import { TEACHINGS, teachingFor } from '../../../src/data/teachings';
 type Zone = 'hall' | 'yard';
 type SpaceId = ViewName | 'walk';
 /**
- * Cột trái theo nơi nhân vật đang đứng (không lặp nút với cột phải):
+ * Dải "nơi đến" dưới thanh trên, theo chỗ nhân vật đang đứng (không lặp với dải việc làm ở đáy):
  * - ngoài sân: cổng, sân, toàn cảnh, vào chánh điện
  * - trong điện: toàn điện, bàn Phật, Quan Âm, Địa Tạng, ra sân
  */
@@ -60,7 +60,8 @@ const ROTATE_Y = 0.004;
 
 /**
  * Màn trong chùa (cảnh 3D dùng chung với web).
- * - Cột trái: không gian (cổng, sân, chánh điện, bàn thờ phụ…); cột phải: việc làm được ở không gian hiện tại.
+ * - Trên: tên chùa + dải nơi đến (cổng, sân, chánh điện, bàn thờ phụ…). Dưới: dải việc làm ở chỗ đang đứng
+ *   (tối đa 4 nút + "Thêm việc"). Giữa màn để trống cho cảnh 3D; nút 👁 ẩn hết cho thoáng.
  * - Chạm mặt đất ⇒ đi tới; chạm bồ đoàn ⇒ tới ngồi, bảng thiền hiện ngay trên cảnh.
  * - Kéo để xoay (chỉ ngoài sân), chụm để phóng to. Không có menu dưới ⇒ banner sát đáy.
  */
@@ -76,22 +77,23 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   const [available, setAvailable] = useState<string[]>(['gate', 'court', 'garden', 'hall', 'inside']);
   const [bells, setBells] = useState({ yard: false, hall: false });
   const [standing, setStanding] = useState(true);
-  const [sheet, setSheet] = useState<'offer' | 'donate' | 'prayer' | 'votive' | null>(null);
+  const [sheet, setSheet] = useState<'offer' | 'donate' | 'prayer' | 'votive' | 'more' | null>(null);
   const [chanting, setChanting] = useState(false);
   const [meditate, setMeditate] = useState(false);
   const [inv, setInv] = useState<Inventory>({});
   const [load, setLoad] = useState({ p: 0.02, label: 'Chuẩn bị' });
-  // hai cột nút: ẩn / hiện (nhớ lựa chọn), hướng dẫn lần đầu, "đang đi tới…"
+  // các dải nút: ẩn / hiện (nhớ lựa chọn), hướng dẫn lần đầu, "đang đi tới…"
   const [cols, setCols] = useState(() => kv.getItem('dichua:cols') !== '0');
   const toggleCols = () => {
     kv.setItem('dichua:cols', cols ? '0' : '1');
     setCols(!cols);
   };
-  const [coach, setCoach] = useState(() => !kv.getItem('dichua:coach-v1'));
+  const [coach, setCoach] = useState(() => !kv.getItem('dichua:coach-v2'));
   const [walking, setWalking] = useState(false);
   const [ceremony, setCeremony] = useState(false);
   const [teaching, setTeaching] = useState<string | null>(null);
   const teachIdx = useRef(Math.floor(Date.now() / 86400000)); // mỗi ngày bắt đầu từ một lời khác
+  const loadQuote = useMemo(() => teachingFor(teachIdx.current + 3), []); // lời nhắc lúc chờ mở cổng
   const soundOn = useRef(true);
   const [holding, setHolding] = useState<CatalogItem | null>(null);
   const [targets, setTargets] = useState<ReturnType<TempleScene['altarTargets']>>(null);
@@ -498,14 +500,15 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     }
   };
 
-  // Cột phải: việc làm theo không gian (ngoài sân không ngồi thiền, trong điện không quét sân)
+  // Dải đáy: việc làm theo không gian (ngoài sân không ngồi thiền, trong điện không quét sân).
+  // Thứ tự = ưu tiên: 4 việc đầu hiện ngay, còn lại trong "Thêm việc".
   const hallActions: { icon: string; label: string; run: () => void }[] = [
     { icon: '🕯️', label: 'Thắp hương', run: () => void incense() },
     { icon: '🌸', label: 'Lễ vật', run: () => setSheet('offer') },
-    { icon: '🙏', label: 'Lạy Phật', run: () => void perform('bow', 6).then((ok) => ok && logMerit('Lạy Phật')) },
-    ...(bells.hall ? [{ icon: '🔔', label: 'Thỉnh chuông', run: () => void ringBell() }] : []),
     { icon: '📖', label: 'Tụng kinh', run: () => { void perform('kneel'); setChanting(true); } },
     { icon: '🧘', label: 'Ngồi thiền', run: () => void sitMeditate() },
+    { icon: '🙏', label: 'Lạy Phật', run: () => void perform('bow', 6).then((ok) => ok && logMerit('Lạy Phật')) },
+    ...(bells.hall ? [{ icon: '🔔', label: 'Thỉnh chuông', run: () => void ringBell() }] : []),
     { icon: '💰', label: 'Phước sương', run: () => setSheet('donate') },
     { icon: '✍️', label: 'Lời nguyện', run: () => setSheet('prayer') },
   ];
@@ -518,8 +521,14 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   const actions = zone === 'hall' ? hallActions : yardActions;
   const offerables = CATALOG.filter((i) => i.consumable && i.category !== 'votive' && (inv[i.id] ?? 0) > 0);
   const votives = CATALOG.filter((i) => i.category === 'votive' && (inv[i.id] ?? 0) > 0);
-  const colTop = insets.top + 76; // cách thanh trên cùng một khoảng, không dính
+  const DOCK_MAX = 5; // ≤ 5 nút thì hiện hết, hơn thì 4 nút + "Thêm việc"
+  const dock = actions.length <= DOCK_MAX ? actions : actions.slice(0, DOCK_MAX - 1);
+  const more = actions.length <= DOCK_MAX ? [] : actions.slice(DOCK_MAX - 1);
   const panel = meditate || chore.open || chanting;
+  const bars = cols && !panel;
+  const stripTop = insets.top + 66; // ngay dưới thanh trên
+  const pillTop = bars ? stripTop + 62 : stripTop;
+  const spaces = (zone === 'hall' ? HALL_SPACES : YARD_SPACES).filter((v) => v.id === 'walk' || available.includes(v.id));
 
   return (
     <View style={s.root}>
@@ -528,11 +537,16 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           <GLView style={StyleSheet.absoluteFill} onContextCreate={(gl) => void onContextCreate(gl)} />
           {!ready && (
             <View style={s.loading}>
-              <Text style={s.loadT}>{`Đang mở cổng ${temple.name}`}</Text>
+              <Text style={s.loadLotus}>🪷</Text>
+              <Text style={s.loadK}>Đang mở cổng</Text>
+              <Text style={s.loadT} numberOfLines={2}>{temple.name}</Text>
+              {temple.province ? <Text style={s.loadS}>{temple.province}</Text> : null}
               <View style={s.loadBar} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(load.p * 100) }}>
                 <View style={[s.loadFill, { width: `${Math.round(load.p * 100)}%` }]} />
               </View>
               <Text style={s.loadS}>{load.label}</Text>
+              {/* Lời nhắc trong lúc chờ: lần chờ cũng là lúc lắng lòng, không chỉ nhìn thanh tải */}
+              <Text style={s.loadQ}>{`“${loadQuote}”`}</Text>
             </View>
           )}
         </View>
@@ -542,14 +556,13 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           <View style={s.topRow}>
             <Pressable onPress={onBack} style={s.back} accessibilityRole="button" accessibilityLabel="Về bản đồ chùa">
               <Text style={s.backT}>‹</Text>
-              <Text style={s.backS}>Bản đồ</Text>
             </Pressable>
             <View style={{ flex: 1 }}>
-              <Text style={s.name} numberOfLines={1}>{temple.name}</Text>
+              <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{temple.name}</Text>
               <Text style={s.meta} numberOfLines={1}>{`${zone === 'hall' ? 'Chánh điện' : 'Sân chùa'}${presence > 1 ? ` · ${presence} người đang thăm` : ''}`}</Text>
             </View>
-            <Pressable onPress={toggleCols} style={[s.music, cols && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: cols }} accessibilityLabel="Hiện hai cột nút">
-              <Text style={{ color: cols ? C.gold : C.muted, fontSize: 18 }}>☰</Text>
+            <Pressable onPress={toggleCols} style={[s.music, !cols && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: cols }} accessibilityLabel="Hiện các nút trên cảnh">
+              <Text style={{ color: cols ? C.muted : C.gold, fontSize: 17 }}>{cols ? '◉' : '◎'}</Text>
             </Pressable>
             <Pressable onPress={toggleMusic} style={[s.music, music && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: music }} accessibilityLabel="Nhạc thiền">
               <Text style={{ color: music ? C.gold : C.muted, fontSize: 18 }}>♪</Text>
@@ -560,41 +573,51 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
 
         {/* Đang tự đi tới đâu đó */}
         {walking && !panel ? (
-          <View style={[s.walkPill, { top: colTop - 8 }]} pointerEvents="none" accessibilityLiveRegion="polite">
+          <View style={[s.walkPill, { top: pillTop }]} pointerEvents="none" accessibilityLiveRegion="polite">
             <Text style={s.walkT}>🚶 Đang đi tới…</Text>
           </View>
         ) : ceremony && !panel ? (
-          <View style={[s.walkPill, { top: colTop - 8 }]} pointerEvents="none" accessibilityLiveRegion="polite">
+          <View style={[s.walkPill, { top: pillTop }]} pointerEvents="none" accessibilityLiveRegion="polite">
             <Text style={s.walkT}>🪷 Giờ công phu</Text>
           </View>
         ) : null}
 
-        {/* Hai cột ẩn khi đang thiền / công quả để bảng dưới rộng và không che cảnh; nút ☰ ẩn / hiện */}
-        {!panel && cols && (<>
-        {/* Cột trái: không gian */}
-        <ScrollView style={[s.col, { left: 6, top: colTop }]} contentContainerStyle={s.colIn} showsVerticalScrollIndicator={false}>
-          {(zone === 'hall' ? HALL_SPACES : YARD_SPACES).filter((v) => v.id === 'walk' || available.includes(v.id)).map((v) => (
-            <Pressable key={v.id} onPress={() => void go(v.id)} disabled={!ready} style={[s.item, view === v.id && s.itemOn]} accessibilityRole="button" accessibilityState={{ selected: view === v.id }} accessibilityLabel={v.label}>
-              {v.icon === 'buddha' || v.icon === 'guanyin' || v.icon === 'ksitigarbha' ? (
-                <StatueIcon kind={v.icon} color={view === v.id ? '#17110d' : '#e8bd62'} />
-              ) : (
-                <Text style={s.icon}>{v.icon}</Text>
-              )}
-              <Text style={[s.itemT, view === v.id && { color: '#17110d' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{v.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+        {/* Dải nơi đến (trên) — chia đều bề ngang, không phải cuộn, không che giữa cảnh */}
+        {bars && (
+          <View style={[s.strip, { top: stripTop }]} accessibilityRole="tablist">
+            {spaces.map((v) => {
+              const on = view === v.id;
+              return (
+                <Pressable key={v.id} onPress={() => void go(v.id)} disabled={!ready} style={[s.space, on && s.spaceOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={v.label}>
+                  {v.icon === 'buddha' || v.icon === 'guanyin' || v.icon === 'ksitigarbha' ? (
+                    <StatueIcon kind={v.icon} color={on ? '#17110d' : '#e8bd62'} />
+                  ) : (
+                    <Text style={s.spaceI}>{v.icon}</Text>
+                  )}
+                  <Text style={[s.spaceT, on && { color: '#17110d' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{v.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
 
-        {/* Cột phải: việc làm ở không gian hiện tại */}
-        <ScrollView style={[s.col, { right: 6, top: colTop }]} contentContainerStyle={s.colIn} showsVerticalScrollIndicator={false}>
-          {actions.map((a) => (
-            <Pressable key={a.label} onPress={a.run} disabled={!ready || busy} style={({ pressed }) => [s.item, s.act, (!ready || busy) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={a.label}>
-              <Text style={s.icon}>{a.icon}</Text>
-              <Text style={s.itemT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{a.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        </>)}
+        {/* Dải việc làm (đáy, ngay trên banner): ngón cái với tới, cảnh giữa thoáng */}
+        {bars && (
+          <View style={s.dock}>
+            {dock.map((a) => (
+              <Pressable key={a.label} onPress={a.run} disabled={!ready || busy} style={({ pressed }) => [s.act, (!ready || busy) && { opacity: 0.5 }, pressed && s.actOn]} accessibilityRole="button" accessibilityLabel={a.label}>
+                <Text style={s.actI}>{a.icon}</Text>
+                <Text style={s.actT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.label}</Text>
+              </Pressable>
+            ))}
+            {more.length ? (
+              <Pressable onPress={() => setSheet('more')} disabled={!ready || busy} style={({ pressed }) => [s.act, s.actMore, (!ready || busy) && { opacity: 0.5 }, pressed && s.actOn]} accessibilityRole="button" accessibilityLabel="Thêm việc">
+                <Text style={[s.actI, { color: C.gold }]}>⋯</Text>
+                <Text style={s.actT}>Thêm</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
 
         {/* Tụng kinh: popup nửa màn hình dưới, phía trên vẫn thấy nhân vật quỳ trước bàn thờ */}
         {chanting && (
@@ -624,7 +647,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         ))}
 
         {/* Bảng nổi phía dưới: thiền tại chỗ, công quả, đứng dậy */}
-        <View style={[s.bottomFloat, panel && { left: 8, right: 8 }]} pointerEvents="box-none">
+        <View style={[s.bottomFloat, bars && { bottom: DOCK_H + 14 }]} pointerEvents="box-none">
           {holding && (
             <View style={s.hold} accessibilityLiveRegion="polite">
               <Text style={[s.standT, { flex: 1, color: C.ink }]} numberOfLines={2}>
@@ -681,7 +704,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       {ready && coach ? (
         <CoachMarks
           onDone={() => {
-            kv.setItem('dichua:coach-v1', '1');
+            kv.setItem('dichua:coach-v2', '1');
             setCoach(false);
           }}
         />
@@ -696,6 +719,26 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           <AdBanner bottomInset={insets.bottom} />
         </View>
       </Modal>
+
+      <Sheet open={sheet === 'more'} onClose={() => setSheet(null)} title={zone === 'hall' ? 'Việc khác trong chánh điện' : 'Việc khác ngoài sân'} bottom={insets.bottom}>
+        <View style={s.moreGrid}>
+          {more.map((a) => (
+            <Pressable
+              key={a.label}
+              onPress={() => {
+                setSheet(null);
+                setTimeout(a.run, 250); // đợi bảng này đóng hẳn rồi mới mở bảng / làm việc kế
+              }}
+              style={({ pressed }) => [s.moreItem, pressed && s.actOn]}
+              accessibilityRole="button"
+              accessibilityLabel={a.label}
+            >
+              <Text style={s.actI}>{a.icon}</Text>
+              <Text style={s.moreT}>{a.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Sheet>
 
       <Sheet open={sheet === 'offer'} onClose={() => setSheet(null)} title="Chọn lễ vật cầm lên tay" bottom={insets.bottom}>
         {offerables.length ? (
@@ -815,32 +858,42 @@ function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose
   );
 }
 
+const DOCK_H = 68; // cao dải việc làm ở đáy
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   stage: { flex: 1 },
-  loading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: C.bg },
-  loadBar: { width: '62%', height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden' },
-  loadFill: { height: 6, borderRadius: 3, backgroundColor: C.gold },
+  loading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 32, backgroundColor: C.bg },
+  loadLotus: { fontSize: 44, marginBottom: 4 },
+  loadK: { color: C.muted, fontSize: 13, letterSpacing: 2, textTransform: 'uppercase' },
+  loadT: { color: C.gold, fontSize: 26, lineHeight: 32, fontFamily: 'serif', fontWeight: '700', textAlign: 'center' },
+  loadBar: { width: '62%', height: 4, borderRadius: 2, backgroundColor: C.line, overflow: 'hidden', marginTop: 14 },
+  loadFill: { height: 4, borderRadius: 2, backgroundColor: C.gold },
   loadS: { color: C.muted, fontSize: 12 },
-  loadT: { color: C.muted },
+  loadQ: { color: C.ink, opacity: 0.85, fontSize: 15, lineHeight: 23, fontFamily: 'serif', fontStyle: 'italic', textAlign: 'center', marginTop: 22 },
   top: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#120c09cc', borderRadius: 14, padding: 6, borderWidth: 1, borderColor: C.line },
   back: { width: TOUCH, height: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel },
   backT: { color: C.ink, fontSize: 24, lineHeight: 24, marginTop: -2 },
-  backS: { color: C.muted, fontSize: 9, fontWeight: '700', marginTop: -2 },
-  name: { color: C.ink, fontSize: 16, fontWeight: '700' },
+  name: { color: C.ink, fontSize: 17, fontWeight: '700', fontFamily: 'serif' },
   meta: { color: C.muted, fontSize: 12 },
   music: { width: TOUCH, height: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
-  col: { position: 'absolute', width: 66, bottom: 8 },
-  colIn: { gap: 6, paddingBottom: 8 },
-  item: { width: 66, minHeight: 58, borderRadius: 14, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#120c09cc', borderWidth: 1, borderColor: C.line },
-  itemOn: { backgroundColor: C.gold, borderColor: C.gold },
-  act: { backgroundColor: '#5a1410dd', borderColor: C.gold },
-  icon: { fontSize: 22, lineHeight: 26 },
-  itemT: { color: C.ink, fontSize: 11.5, fontWeight: '700', textAlign: 'center', marginTop: 2 },
+  strip: { position: 'absolute', left: 8, right: 8, flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: '#120c09b3', borderWidth: 1, borderColor: C.line },
+  space: { flex: 1, minHeight: TOUCH + 4, borderRadius: 10, paddingVertical: 3, paddingHorizontal: 1, alignItems: 'center', justifyContent: 'center' },
+  spaceOn: { backgroundColor: C.gold },
+  spaceI: { fontSize: 17, lineHeight: 21 },
+  spaceT: { color: C.ink, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  dock: { position: 'absolute', left: 8, right: 8, bottom: 8, height: DOCK_H, flexDirection: 'row', gap: 6, padding: 5, borderRadius: 18, backgroundColor: '#120c09e6', borderWidth: 1, borderColor: C.gold },
+  act: { flex: 1, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#5a1410', paddingHorizontal: 2 },
+  actMore: { flex: 0.8, backgroundColor: C.panel2 },
+  actOn: { opacity: 0.75, transform: [{ scale: 0.97 }] },
+  actI: { fontSize: 22, lineHeight: 26, color: C.ink },
+  actT: { color: C.ink, fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: 2 },
+  moreGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 6 },
+  moreItem: { width: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH + 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line },
+  moreT: { color: C.ink, fontSize: 15, fontWeight: '700' },
   walkPill: { position: 'absolute', alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: '#120c09cc', borderWidth: 1, borderColor: C.line },
   walkT: { color: C.ink, fontSize: 12, fontWeight: '600' },
-  bottomFloat: { position: 'absolute', left: 76, right: 76, bottom: 8, alignItems: 'stretch' },
+  bottomFloat: { position: 'absolute', left: 8, right: 8, bottom: 8, alignItems: 'stretch' },
   stand: { alignSelf: 'center', minHeight: TOUCH, paddingHorizontal: 18, borderRadius: 12, backgroundColor: C.gold, justifyContent: 'center' },
   standT: { color: '#17110d', fontWeight: '700' },
   chant: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' },
