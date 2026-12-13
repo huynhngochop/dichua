@@ -25,7 +25,7 @@ export class Smoke {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.PointsMaterial({
-      size: 0.45,
+      size: 0.32,
       map: ctx.kit.softDot(),
       vertexColors: true,
       transparent: true,
@@ -41,7 +41,7 @@ export class Smoke {
     let cursor = 0;
     ctx.updaters.push((t, dt) => {
       if (!this.emitters.length) return;
-      acc += dt * Math.min(24, this.emitters.length * 2.5); // khói mỏng: vài hạt mỗi giây mỗi nén
+      acc += dt * Math.min(14, this.emitters.length * 2); // khói mỏng: vài hạt mỗi giây mỗi nén
       while (acc > 1) {
         acc -= 1;
         const e = this.emitters[cursor % this.emitters.length];
@@ -65,7 +65,8 @@ export class Smoke {
         this.pos[k] += this.vel[k] * dt + Math.sin(t * 1.3 + i) * 0.006 * (1 + a);
         this.pos[k + 1] += this.vel[k + 1] * dt;
         this.pos[k + 2] += this.vel[k + 2] * dt + Math.cos(t * 1.1 + i) * 0.004;
-        const f = Math.min(1, a * 2) * Math.max(0, 1 - a / 4) * 0.09;
+        // mỏng như sợi khói thật: nhiều nén cùng cháy cũng không cộng thành một quầng trắng che tượng
+        const f = Math.min(1, a * 1.2) * Math.max(0, 1 - a / 4) * 0.045;
         this.col[k] = f;
         this.col[k + 1] = f * 0.97;
         this.col[k + 2] = f * 0.92;
