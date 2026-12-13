@@ -24,16 +24,18 @@ export function addLightShaft(
   const beamGeo = kit.track(new THREE.CylinderGeometry(radius * 0.18, radius, len, 20, 1, true));
   const beamMat = kit.track(
     new THREE.ShaderMaterial({
-      uniforms: { uStrength: { value: o.strength ?? 0.07 } },
+      uniforms: { uStrength: { value: o.strength ?? 0.055 } },
       vertexShader: /* glsl */ `
         varying float vY;
         varying vec3 vN;
         varying vec3 vV;
+        varying float vD;
         void main() {
           vY = uv.y;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           vN = normalize(normalMatrix * normal);
           vV = normalize(-mv.xyz);
+          vD = -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
@@ -41,10 +43,13 @@ export function addLightShaft(
         varying float vY;
         varying vec3 vN;
         varying vec3 vV;
+        varying float vD;
         void main() {
+          // đứng sát luồng sáng (cầm lễ vật cạnh bàn thờ) thì mờ đi, không thành một mảng trắng che tượng
+          float near = smoothstep(1.2, 4.5, vD);
           float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.0);
           float along = smoothstep(0.0, 0.35, vY) * smoothstep(1.0, 0.75, vY);
-          gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * edge * along * uStrength, 1.0);
+          gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * edge * along * near * uStrength, 1.0);
         }`,
       transparent: true,
       depthWrite: false,

@@ -186,9 +186,10 @@ export function addCushions(parent: THREE.Object3D, ctx: BuildCtx, spots: [numbe
   const mat = new THREE.InstancedMesh(ctx.kit.track(box(0.78, 0.02, 0.78)), ctx.kit.std(0x6e1c16, { rough: 1 }), spots.length);
   const m = new THREE.Matrix4();
   spots.forEach(([x, z], i) => {
-    m.makeTranslation(x, y + 0.02, z);
+    // nền điện dày 4 cm (mặt ở y + 0.04): toạ cụ nằm trên mặt nền, bồ đoàn đặt trên toạ cụ
+    m.makeTranslation(x, y + 0.055, z);
     im.setMatrixAt(i, m);
-    m.makeTranslation(x, y + 0.01, z);
+    m.makeTranslation(x, y + 0.05, z);
     mat.setMatrixAt(i, m);
   });
   for (const k of [im, mat]) {

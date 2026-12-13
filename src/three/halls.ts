@@ -185,7 +185,7 @@ function furnish(
   // ⇒ khối mặt, nếp y, bàn tay nổi rõ thay vì một mảng vàng phẳng. Nến chỉ có đèn khi còn ngân sách.
   if (ctx.lightBudget > 0) {
     ctx.lightBudget--;
-    const key = new THREE.SpotLight(0xffe2b0, 44, o.H * 4.5, 0.42, 0.7, 1.3);
+    const key = new THREE.SpotLight(0xffe2b0, 34, o.H * 4.5, 0.42, 0.7, 1.3);
     key.position.set(0.8, o.y0 + o.H * 0.95, az + 4.2);
     key.target.position.set(0, o.y0 + 1.1 + o.statueH * 0.6, az);
     interior.add(key, key.target);
