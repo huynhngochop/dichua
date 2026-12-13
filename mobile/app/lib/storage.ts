@@ -1,5 +1,8 @@
 import { File, Paths } from 'expo-file-system';
 
+/** Mốc lúc JS của app bắt đầu chạy (module nạp đầu tiên) — đo thời gian mở app trong logcat. */
+export const JS_START = Date.now();
+
 /**
  * localStorage cho app: code dùng chung (ví Liên Hoa, túi đồ, lượt viếng chế độ demo…) gọi
  * localStorage đồng bộ như trên web. Dữ liệu giữ trong bộ nhớ, ghi xuống 1 file JSON nhỏ

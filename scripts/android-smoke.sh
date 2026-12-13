@@ -201,7 +201,7 @@ if grep -qE " E ReactNativeJS" "$OUT/logcat.txt"; then
 fi
 # Ngân sách tốc độ: dựng chùa trên máy ảo (không GPU, CPU chậm hơn điện thoại tầm trung) không quá 4 s
 echo "===== Tốc độ ====="
-grep -aoE "\[dichua\] (dựng chùa|giai đoạn|fps|cây)[^\r]*" "$OUT/logcat.txt" | head -20
+grep -aoE "\[dichua\] (mở app|dựng chùa|giai đoạn|fps|cây)[^\r]*" "$OUT/logcat.txt" | head -24
 SLOW=$(grep -aoE "dựng chùa [a-z0-9-]+: [0-9]+ ms" "$OUT/logcat.txt" | grep -oE "[0-9]+ ms" | grep -oE "[0-9]+" | sort -n | tail -1)
 if [ -n "$SLOW" ] && [ "$SLOW" -gt 4000 ]; then echo "Dựng chùa chậm: $SLOW ms (> 4000)"; FAIL=1; fi
 

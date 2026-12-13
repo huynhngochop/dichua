@@ -11,7 +11,7 @@ import { getUser, initAuth, onAuth } from '../src/lib/auth';
 import { isDemo } from '../src/lib/supabase';
 import type { Sect, Temple } from '../src/types';
 import { skiaSurfaceFactory } from './app/gl/skiaSurface';
-import { flushStorage } from './app/lib/storage';
+import { flushStorage, JS_START } from './app/lib/storage';
 import { ensureDefaultOutfit, getLastTemple, getProfile, highGfx, toast, useDoneToday } from './app/state';
 import { C } from './app/theme';
 import { AdBanner } from './app/ui/AdBanner';
@@ -137,6 +137,12 @@ function Root() {
     });
     return () => sub.remove();
   }, [overlay, tab, shopFrom]);
+
+  // Đo tốc độ mở app (logcat bài thử máy ảo, so giữa các bản): JS bắt đầu chạy → màn đầu có nội dung
+  const ready = authed !== null;
+  useEffect(() => {
+    if (ready) console.warn(`[dichua] mở app: màn đầu ${Date.now() - JS_START} ms sau khi JS chạy`);
+  }, [ready]);
 
   if (authed === null) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   if (!profile || !authed) {
