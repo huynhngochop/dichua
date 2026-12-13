@@ -17,13 +17,4 @@ config.resolver.resolveRequest = (context, name, platform) => {
   return context.resolveRequest(ctx, name, platform);
 };
 
-// Nạp module lúc dùng lần đầu (inline requires) thay vì nạp hết lúc mở app: three.js, cảnh chùa,
-// cửa hàng… chỉ chạy khi vào tới màn cần ⇒ màn đầu hiện sớm hơn. Import chỉ để chạy (import './x')
-// vẫn chạy ngay theo thứ tự, nên storage/backend ở index.ts vẫn đi trước.
-const baseTransform = config.transformer.getTransformOptions;
-config.transformer.getTransformOptions = async (...args) => {
-  const opts = baseTransform ? await baseTransform(...args) : {};
-  return { ...opts, transform: { ...opts.transform, inlineRequires: true } };
-};
-
 module.exports = config;

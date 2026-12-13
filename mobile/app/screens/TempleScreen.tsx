@@ -558,18 +558,24 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
               <Text style={s.backT}>‹</Text>
             </Pressable>
             <View style={{ flex: 1 }}>
-              <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{temple.name}</Text>
+              <Text style={s.name} numberOfLines={1}>{temple.name}</Text>
               <Text style={s.meta} numberOfLines={1}>{`${zone === 'hall' ? 'Chánh điện' : 'Sân chùa'}${presence > 1 ? ` · ${presence} người đang thăm` : ''}`}</Text>
             </View>
-            <Pressable onPress={toggleCols} style={[s.music, !cols && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: cols }} accessibilityLabel="Hiện các nút trên cảnh">
-              <Text style={{ color: cols ? C.muted : C.gold, fontSize: 17 }}>{cols ? '◉' : '◎'}</Text>
-            </Pressable>
-            <Pressable onPress={toggleMusic} style={[s.music, music && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: music }} accessibilityLabel="Nhạc thiền">
-              <Text style={{ color: music ? C.gold : C.muted, fontSize: 18 }}>♪</Text>
-            </Pressable>
             <Balance value={balance} />
           </View>
         </View>
+
+        {/* Nút phụ (ẩn/hiện các nút, nhạc thiền) dọc mép phải dưới dải nơi đến: nhường chỗ cho tên chùa */}
+        {!panel && (
+          <View style={[s.side, { top: pillTop }]}>
+            <Pressable onPress={toggleCols} style={[s.music, s.sideBtn, !cols && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: cols }} accessibilityLabel="Hiện các nút trên cảnh">
+              <Text style={{ color: cols ? C.muted : C.gold, fontSize: 17 }}>{cols ? '◉' : '◎'}</Text>
+            </Pressable>
+            <Pressable onPress={toggleMusic} style={[s.music, s.sideBtn, music && { borderColor: C.gold }]} accessibilityRole="switch" accessibilityState={{ checked: music }} accessibilityLabel="Nhạc thiền">
+              <Text style={{ color: music ? C.gold : C.muted, fontSize: 18 }}>♪</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* Đang tự đi tới đâu đó */}
         {walking && !panel ? (
@@ -734,7 +740,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
               accessibilityLabel={a.label}
             >
               <Text style={s.actI}>{a.icon}</Text>
-              <Text style={s.moreT}>{a.label}</Text>
+              <Text style={s.moreT} numberOfLines={1}>{a.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -874,7 +880,7 @@ const s = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#120c09cc', borderRadius: 14, padding: 6, borderWidth: 1, borderColor: C.line },
   back: { width: TOUCH, height: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel },
   backT: { color: C.ink, fontSize: 24, lineHeight: 24, marginTop: -2 },
-  name: { color: C.ink, fontSize: 17, fontWeight: '700', fontFamily: 'serif' },
+  name: { color: C.ink, fontSize: 16, fontWeight: '700', fontFamily: 'serif' },
   meta: { color: C.muted, fontSize: 12 },
   music: { width: TOUCH, height: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
   strip: { position: 'absolute', left: 8, right: 8, flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: '#120c09b3', borderWidth: 1, borderColor: C.line },
@@ -889,8 +895,10 @@ const s = StyleSheet.create({
   actI: { fontSize: 22, lineHeight: 26, color: C.ink },
   actT: { color: C.ink, fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: 2 },
   moreGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 6 },
-  moreItem: { width: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH + 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line },
-  moreT: { color: C.ink, fontSize: 15, fontWeight: '700' },
+  moreItem: { width: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: TOUCH + 12, paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line },
+  moreT: { flexShrink: 1, color: C.ink, fontSize: 14, fontWeight: '700' },
+  side: { position: 'absolute', right: 8, gap: 8 },
+  sideBtn: { backgroundColor: '#120c09b3' },
   walkPill: { position: 'absolute', alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: '#120c09cc', borderWidth: 1, borderColor: C.line },
   walkT: { color: C.ink, fontSize: 12, fontWeight: '600' },
   bottomFloat: { position: 'absolute', left: 8, right: 8, bottom: 8, alignItems: 'stretch' },

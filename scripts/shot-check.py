@@ -71,8 +71,8 @@ def stats(img, x0, y0, x1, y1, step=4):
     return {"mean": mean, "std": max(0.0, lum_sq / n - mean * mean) ** 0.5, "dark": dark / n, "gold": gold / n}
 
 
-# Ảnh chụp lúc đang mở bảng phủ cảnh (lễ vật, tụng kinh)
-OVERLAY = ("quay-lai-le-vat", "dang-tung", "tu-go")
+# Ảnh chụp lúc đang mở bảng phủ cảnh (lễ vật, tụng kinh, bảng chọn giờ thiền che nửa dưới)
+OVERLAY = ("quay-lai-le-vat", "dang-tung", "tu-go", "ngoi-thien")
 
 
 def main():
