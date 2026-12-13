@@ -34,12 +34,14 @@ jobs:
           node scripts/lab-shots.mjs lab-shots
       - name: Lưu ảnh vào nhánh ci-lab
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/shots && cp lab-shots/* /tmp/shots/ 2>/dev/null || true
+          cd /tmp/shots
+          printf "Ảnh thử hình — %s (%s)\n" "$GITHUB_SHA" "$GITHUB_REF_NAME" > README.md
+          git init -q && git checkout -q -b ci-lab
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan ci-lab
-          git rm -rq --cached . && git clean -fdq
-          cp /tmp/shots/* . 2>/dev/null || true
-          printf "Ảnh thử hình — %s (%s)\n" "$GITHUB_SHA" "$GITHUB_REF_NAME" > README.md
-          git add -A && git commit -qm "Ảnh thử hình ${GITHUB_SHA::7}" && git push -fq origin ci-lab
+          git add -A && git commit -qm "Ảnh thử hình ${GITHUB_SHA::7}"
+          git push -fq "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-lab

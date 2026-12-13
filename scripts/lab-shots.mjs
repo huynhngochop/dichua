@@ -29,13 +29,17 @@ const SHOTS = [
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const log = [];
 let bad = 0;
+// LAB_ONLY="01,08" ⇒ chỉ chụp các ảnh có tiền tố đó
+const only = (process.env.LAB_ONLY ?? '').split(',').filter(Boolean);
 for (const [name, params, vp] of SHOTS) {
+  if (only.length && !only.some((o) => name.startsWith(o))) continue;
   const page = await browser.newPage({ viewport: vp, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => log.push(`${name}: lỗi trang ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && log.push(`${name}: ${m.text()}`));
   const t0 = Date.now();
   try {
-    await page.goto(`${base}/lab.html?mode=temple&${params}`, { waitUntil: 'load', timeout: 120000 });
+    const q = params.includes('mode=') ? params : `mode=temple&${params}`;
+    await page.goto(`${base}/lab.html?${q}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 240000 });
     const err = await page.evaluate(() => window.__error);
     if (err) {
