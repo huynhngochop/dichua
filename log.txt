@@ -1,0 +1,16 @@
+01-tuong-phat-dt: 11137 ms, 85 draw call, 271k tam giác
+01b-mat-tuong-dt: 8962 ms, 85 draw call, 271k tam giác
+01c-mat-tuong-web: 27471 ms, 88 draw call, 368k tam giác
+02-tuong-phat-web: 26095 ms, 88 draw call, 368k tam giác
+03-chanh-dien-dt: 9425 ms, 96 draw call, 280k tam giác
+04-cong-dt: 8772 ms, 100 draw call, 142k tam giác
+05-san-dt: 8349 ms, 83 draw call, 126k tam giác
+06-tu-the: 3932 ms, 20 draw call, 73k tam giác
+07-tu-the-gan: 4106 ms, 20 draw call, 73k tam giác
+07b-lay-ben: 3745 ms, 20 draw call, 57k tam giác
+07c-lay-xien: 3859 ms, 20 draw call, 57k tam giác
+08-cam-hoa: 76788 ms, 178 draw call, 303k tam giác
+09-quy-lay: 73243 ms, 96 draw call, 304k tam giác
+10-quan-am-dt: 7806 ms, 48 draw call, 135k tam giác
+11-thien-mu-dt: 8881 ms, 85 draw call, 244k tam giác
+12-ky-vien-dt: 8329 ms, 83 draw call, 149k tam giác
