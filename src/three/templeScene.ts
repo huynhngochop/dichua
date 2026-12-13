@@ -88,7 +88,8 @@ export interface TempleScene {
   lightLamp(): void;
   dropCoin(): void;
   /** Chạm màn hình: trúng bồ đoàn ⇒ đi tới ngồi ('sit'), bồ đoàn có người ('taken'), mặt đất ⇒ đi tới ('walk'). */
-  tapScreen(nx: number, ny: number): 'sit' | 'walk' | 'taken' | 'door' | 'monk' | `slot:${string}` | null;
+  /** 'hold' = đang cầm lễ vật trước bàn thờ, chạm trượt khỏi các ô ⇒ đứng yên, không đi. */
+  tapScreen(nx: number, ny: number): 'sit' | 'walk' | 'taken' | 'door' | 'monk' | 'hold' | `slot:${string}` | null;
   /** Nhân vật đang tự đi tới đâu đó (để hiện "Đang đi tới…"). */
   isWalking(): boolean;
   /** Nhân vật đang trong chánh điện hay ngoài sân (để hiện đúng bộ nút). */
@@ -502,12 +503,15 @@ export async function createTempleScene(
   const slotObjs = new Map<string, THREE.Group>();
   let held: THREE.Group | null = null;
   let heldInfo: OfferItem | null = null;
+  /** Đã tới trước bàn lễ và camera đã nhìn cận bàn ⇒ mới hiện ô đặt lễ vật (đang đi thì chưa). */
+  let heldReady = false;
   /** Ôm hoa (bó hoa, bỏ bình) hay bưng bằng hai tay (mâm quả, đèn, chậu lan). */
   const carryOf = (item: OfferItem) => (item.kind === 'flower' && item.id !== 'hoa-lan' ? 'flowers' : 'tray');
   const takeInHand = (item: OfferItem | null) => {
     held?.removeFromParent();
     held = null;
     heldInfo = item;
+    heldReady = false;
     if (player) player.carry = item ? carryOf(item) : undefined;
     if (!item) return;
     const obj = buildOffering(kit, item.id, item.kind, item.color);
@@ -563,7 +567,7 @@ export async function createTempleScene(
   const handFwd = new THREE.Vector3();
   updaters.push((t) => {
     flickerFlames(offerRoot, t);
-    markers.visible = nearAltar();
+    markers.visible = heldReady && nearAltar();
     if (markers.visible) {
       const s = 1 + Math.sin(t * 3) * 0.07;
       for (const m of markers.children) m.scale.set(s, s, s);
@@ -913,12 +917,21 @@ export async function createTempleScene(
     lightLamp: () => place({ id: 'den-sen', kind: 'lamp', color: 0xffb347 }),
     tapScreen: (nx, ny) => {
       if (!player) return null;
-      // đang cầm lễ vật sát bàn: chạm vòng sáng trên bàn ⇒ đặt vào ô đó
-      if (markers.visible) {
-        const ray = new THREE.Raycaster();
-        ray.setFromCamera(new THREE.Vector2(nx, ny), engine.camera);
-        const h = ray.intersectObjects(markers.children, false)[0];
-        if (h) return `slot:${h.object.userData.slot as string}`;
+      // đang cầm lễ vật sát bàn: chạm gần ô nào trên bàn ⇒ đặt vào ô đó. Chạm trượt ra ngoài thì đứng yên
+      // (trước đây chạm trượt = đi tới chỗ chạm ⇒ nhân vật bỏ bàn thờ đi ra, các ô biến mất)
+      if (heldInfo && nearAltar()) {
+        if (!heldReady) return 'hold';
+        const t = api.altarTargets();
+        let best: string | null = null;
+        let bd = 0.32;
+        for (const o of t ?? []) {
+          const d = Math.hypot((o.nx - nx) * engine.camera.aspect, o.ny - ny);
+          if (d < bd) {
+            bd = d;
+            best = o.id;
+          }
+        }
+        return best ? `slot:${best}` : 'hold';
       }
       // chạm thầy ⇒ lại gần nghe lời nhắc
       if (monk) {
@@ -1019,6 +1032,7 @@ export async function createTempleScene(
       if (!player) return false;
       takeInHand(item);
       if (!item) return true;
+      const mine = heldInfo;
       if (!(await api.enterHall())) return false;
       const st = altarStand();
       if (!st) return false;
@@ -1031,11 +1045,12 @@ export async function createTempleScene(
         relax();
         fitFov('inside');
         await engine.flyTo({ pos: new THREE.Vector3(off.x, off.y + 1.45, off.z + 2.1), target: new THREE.Vector3(off.x, off.y - 0.15, off.z - 0.15) }, 0.8);
+        if (heldInfo === mine) heldReady = true;
       } else if (!following) void api.follow();
       return ok;
     },
     altarTargets: () => {
-      if (!nearAltar()) return null;
+      if (!heldReady || !nearAltar()) return null;
       const cam = engine.camera;
       return ALTAR_SLOTS.map((sl) => {
         slotWorld.copy(local(sl.x, 0.04, sl.z));

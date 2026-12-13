@@ -282,6 +282,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     else if (r === 'monk') setTeaching(teachingFor(teachIdx.current++));
     else if (r === 'door') void go('hall'); // chạm cửa chánh điện ⇒ mở cửa bước vào, khung bao quát
     else if (r?.startsWith('slot:')) void placeAt(r.slice(5)); // chạm vòng sáng trên bàn lễ
+    else if (r === 'hold') toast(targets?.length ? 'Chạm vào một ô tròn trên bàn thờ để đặt lễ vật' : 'Đợi bạn tới sát bàn thờ đã nhé');
     else if (r === 'sit') {
       setStanding(false);
       setMeditate(true);
@@ -411,7 +412,8 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         if (it.category === 'flower') sc.offerFlower(it.color);
         else if (it.category === 'fruit') sc.offerFruit(it.color);
         else sc.lightLamp();
-      } else setStanding(false);
+      }
+      setStanding(true); // đặt xong vẫn đứng (không hiện nút "Đứng dậy" thừa)
       setHolding(null);
       markDone('offer', `Dâng ${it.name.toLowerCase()}`);
       toast(`Đã dâng ${it.name.toLowerCase()}`);
