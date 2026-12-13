@@ -93,8 +93,16 @@ const PARTS: PartDef[] = [
   { bind: 'beads', slot: 'beads', paired: false, geo: () => new THREE.TorusGeometry(0.13, 0.011, 6, 36) },
   // ống tay áo (dài hơn xương một chút để khuỷu không hở khi gập tay)
   { bind: 'upperArm', slot: 'top', paired: true, geo: () => capsule(0.052, 0.24) },
-  { bind: 'foreArm', slot: 'top', paired: true, geo: () => capsule(0.045, 0.21) },
-  { bind: 'hand', slot: 'skin', paired: true, geo: () => at(S(0.045, 10, 8), 0, -0.05, 0.005, 0.75, 1.25, 0.5) },
+  // ống tay loe dần về cổ tay như tay áo tràng / áo dài, có viền gấu ôm cổ tay (không còn là khúc gỗ tròn)
+  {
+    bind: 'foreArm', slot: 'top', paired: true,
+    geo: () => lathe([[0, 0.045], [0.032, 0.035], [0.047, 0.0], [0.05, -0.06], [0.058, -0.15], [0.07, -0.22], [0.074, -0.245], [0.06, -0.255], [0.034, -0.25]], 14),
+  },
+  // bàn tay: lòng bàn tay dẹt + các ngón khép thuôn dần (chắp tay nhìn ra hai bàn tay áp nhau)
+  {
+    bind: 'hand', slot: 'skin', paired: true,
+    geo: () => merge([at(S(1, 10, 8), 0, -0.04, 0.004, 0.036, 0.048, 0.019), at(S(1, 10, 8), 0, -0.098, 0.004, 0.031, 0.05, 0.014)]),
+  },
   { bind: 'bracelet', slot: 'bracelet', paired: false, geo: () => new THREE.TorusGeometry(0.04, 0.009, 6, 20) },
   { bind: 'thigh', slot: 'bottom', paired: true, geo: () => capsule(0.075, 0.3) },
   { bind: 'shin', slot: 'bottom', paired: true, geo: () => capsule(0.055, 0.32) },
