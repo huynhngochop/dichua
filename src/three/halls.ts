@@ -235,7 +235,7 @@ function furnish(
 }
 
 /**
- * Bàn Phật không còn là khối gỗ trơn: bình sen, mâm ngũ quả, đèn sen trên cấp dưới (như chùa thật),
+ * Bàn Phật không còn là khối gỗ trơn: bình sen, mâm ngũ quả trên cấp dưới (như chùa thật),
  * đôi phướn lụa thêu chữ treo hai bên tượng. Chỉ dựng khi có người đi lại (cảnh đầy đủ, không phải bản đồ thu nhỏ).
  */
 function dressAltar(interior: THREE.Group, ctx: BuildCtx, o: { y0: number; W: number; H: number; statueH: number; banners?: boolean }, az: number): void {
@@ -243,7 +243,8 @@ function dressAltar(interior: THREE.Group, ctx: BuildCtx, o: { y0: number; W: nu
   const ly = o.y0 + 0.76; // mặt cấp dưới
   const fz = az + 1.05; // dải trước cấp dưới (cấp trên dừng ở az + 0.7)
   const hw = (o.W * 0.55) / 2;
-  const put = (id: string, kind: 'flower' | 'fruit' | 'lamp', color: number, x: number, s: number) => {
+  // không đặt đèn ở giữa: quầng lửa của đèn che toà sen và chân tượng khi nhìn thẳng
+  const put = (id: string, kind: 'flower' | 'fruit', color: number, x: number, s: number) => {
     const it = buildOffering(kit, id, kind, color);
     it.userData.dynamic = false; // đồ tĩnh ⇒ gộp vào lô vẽ chung
     it.position.set(x, ly, fz);
@@ -254,7 +255,6 @@ function dressAltar(interior: THREE.Group, ctx: BuildCtx, o: { y0: number; W: nu
     put('hoa-sen', 'flower', 0xf2a6b8, k * hw * 0.62, 1.35);
     put('mam-ngu-qua', 'fruit', 0xff8c1a, k * hw * 0.3, 1.0);
   }
-  put('den-sen', 'lamp', 0xffb347, 0, 1.2);
   if (o.banners === false) return;
   // Phướn: treo từ xà xuống, phía sau và hai bên tượng chính; thân hơi gợn sóng như lụa
   const len = Math.min(o.H * 0.5, 3.2);
