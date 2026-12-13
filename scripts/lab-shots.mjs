@@ -51,7 +51,7 @@ for (const [name, params, vp] of SHOTS) {
       log.push(`${name}: ${err}`);
     }
     await page.screenshot({ path: `${out}/${name}.png` });
-    log.push(`${name}: ${Date.now() - t0} ms`);
+    log.push(`${name}: ${Date.now() - t0} ms, ${await page.evaluate(() => window.__stats ?? '')}`);
   } catch (e) {
     bad++;
     log.push(`${name}: KHÔNG CHỤP ĐƯỢC ${e.message}`);

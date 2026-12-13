@@ -180,15 +180,22 @@ export function addDrum(parent: THREE.Object3D, ctx: BuildCtx, x: number, y: num
 /** Bồ đoàn (đệm ngồi) — instanced: hàng trăm cái vẫn 1 draw call. */
 export function addCushions(parent: THREE.Object3D, ctx: BuildCtx, spots: [number, number][], y = 0): void {
   if (!spots.length) return;
-  const im = new THREE.InstancedMesh(ctx.kit.track(cyl(0.32, 0.36, 0.16, 14)), ctx.kit.std(0xd8a21e, { rough: 0.9 }), spots.length);
+  // bồ đoàn bọc vải nâu vàng (phồng tròn như gối) đặt trên tấm toạ cụ vuông màu nâu đỏ
+  const pillow = lathe([[0, 0], [0.3, 0], [0.345, 0.035], [0.36, 0.08], [0.335, 0.125], [0.24, 0.155], [0, 0.165]], ctx.lod === 'low' ? 12 : 18);
+  const im = new THREE.InstancedMesh(ctx.kit.track(pillow), ctx.kit.std(0xa8681e, { rough: 0.95 }), spots.length);
+  const mat = new THREE.InstancedMesh(ctx.kit.track(box(0.78, 0.02, 0.78)), ctx.kit.std(0x6e1c16, { rough: 1 }), spots.length);
   const m = new THREE.Matrix4();
   spots.forEach(([x, z], i) => {
-    m.makeTranslation(x, y + 0.08, z);
+    m.makeTranslation(x, y + 0.02, z);
     im.setMatrixAt(i, m);
+    m.makeTranslation(x, y + 0.01, z);
+    mat.setMatrixAt(i, m);
   });
-  im.receiveShadow = true;
-  im.userData.dynamic = true;
-  parent.add(im);
+  for (const k of [im, mat]) {
+    k.receiveShadow = true;
+    k.userData.dynamic = true;
+    parent.add(k);
+  }
 }
 
 /** Thùng phước sương bằng gỗ sơn đỏ, chữ vàng. Trả về vị trí khe bỏ tiền (toạ độ của parent). */

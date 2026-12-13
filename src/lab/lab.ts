@@ -18,6 +18,8 @@ import { DEFAULT_AVATAR, type Avatar } from '../sim/avatar';
 declare global {
   interface Window {
     __ready?: boolean;
+    /** Số draw call / tam giác của khung hình cuối (để theo dõi chi phí vẽ). */
+    __stats?: string;
     __error?: string;
   }
 }
@@ -103,5 +105,7 @@ function poses(): void {
   } catch (e) {
     window.__error = String((e as Error)?.stack ?? e);
   }
+  const r = engine.renderer.info.render;
+  window.__stats = `${r.calls} draw call, ${Math.round(r.triangles / 1000)}k tam giác`;
   window.__ready = true;
 })();
