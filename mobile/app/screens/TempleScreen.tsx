@@ -894,8 +894,8 @@ const s = StyleSheet.create({
   actOn: { opacity: 0.75, transform: [{ scale: 0.97 }] },
   actI: { fontSize: 22, lineHeight: 26, color: C.ink },
   actT: { color: C.ink, fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: 2 },
-  moreGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 6 },
-  moreItem: { width: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: TOUCH + 12, paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line },
+  moreGrid: { gap: 8, marginBottom: 6 }, // một cột: màn 320 dp vẫn đủ chỗ cho chữ
+  moreItem: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TOUCH + 8, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line },
   moreT: { flexShrink: 1, color: C.ink, fontSize: 14, fontWeight: '700' },
   side: { position: 'absolute', right: 8, gap: 8 },
   sideBtn: { backgroundColor: '#120c09b3' },
