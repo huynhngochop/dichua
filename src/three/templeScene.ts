@@ -1090,7 +1090,10 @@ export async function createTempleScene(
       setTimeout(() => pl.pose === 'offer' && setPose(pl, 'idle'), 900);
       takeInHand(null);
       place(item, sl.id);
-      if (!following) void api.follow();
+      // lùi camera vừa đủ thấy người, lễ vật vừa đặt và tượng; không bay về góc cửa điện
+      // (bay ra cửa trông như nhân vật bỏ đi ra ngoài)
+      const off = hall.offering;
+      void engine.flyTo({ pos: new THREE.Vector3(off.x + 0.7, off.y + 1.45, off.z + 3.6), target: new THREE.Vector3(off.x, off.y + 0.55, off.z - 0.8) }, 1.1);
       return item;
     },
     offerItem: async (item, slotId) => {
