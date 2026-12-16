@@ -5,7 +5,9 @@ import { createTempleScene, HALL_VIEWS, type ChorePhase, type PlayerAct, type Te
 import { getAvatar, getInventory, donate, useItem, type Inventory } from '../../../src/lib/shop';
 import { addPrayer, getPrayers, joinTemple, offer, recordVisit, type LiveRoom } from '../../../src/lib/api';
 import { config } from '../../../src/lib/config';
-import { logMerit, markDone, setMeritPlace, stamp } from '../../../src/lib/progress';
+import { doneToday, journal, logMerit, markDone, setMeritPlace, stamp } from '../../../src/lib/progress';
+import { dailyQuests, type QuestId } from '../../../src/data/quests';
+import { today } from '../../../src/lib/shop';
 import { isHolyToday } from '../../../src/lib/lunar';
 import { LAY_PERIOD } from '../../../src/sim/pose';
 import { CATALOG, type CatalogItem, type ItemCategory } from '../../../src/data/catalog';
@@ -13,7 +15,9 @@ import type { OfferingKind, Prayer, Sect, Temple } from '../../../src/types';
 import { ExpoEngine, mobileQuality } from '../gl/ExpoEngine';
 import { sfx, startDrone, stopDrone, warmSounds } from '../audio/sound';
 import { kv } from '../lib/storage';
-import { errText, highGfx, setLastTemple, toast, useBalance } from '../state';
+import { errText, highGfx, setLastTemple, toast, useBalance, useProgressTick } from '../state';
+import { RejoiceCard } from '../ui/RejoiceCard';
+import { reminderPrefs, setReminderPrefs } from '../lib/reminders';
 import { C, TOUCH } from '../theme';
 import { AdBanner } from '../ui/AdBanner';
 import { Balance, Btn, Sheet, k } from '../ui/kit';
@@ -49,6 +53,7 @@ const HALL_SPACES: { id: SpaceId; icon: Icon; label: string }[] = [
   { id: 'court', icon: '🌳', label: 'Ra sân' },
   { id: 'walk', icon: '🚶', label: 'Đi bộ' },
 ];
+const FIRST_KEY = 'dichua:first-visit';
 const OFFER_TEXT: Record<OfferingKind, string> = {
   votive: 'dâng sớ',
   incense: 'thắp hương',
@@ -95,6 +100,13 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     setCols(!cols);
   };
   const [coach, setCoach] = useState(() => !kv.getItem('dichua:coach-v2'));
+  // Lần viếng đầu có dẫn dắt (vào điện → thắp hương → thỉnh chuông → tùy hỷ); xong thì gợi ý việc trong ngày
+  const [firstVisit, setFirstVisit] = useState(() => kv.getItem(FIRST_KEY) !== 'done');
+  const enteredAt = useRef(new Date().toISOString());
+  const [rejoice, setRejoice] = useState<null | { first: boolean; then?: () => void }>(null);
+  const rejoiced = useRef(false);
+  const [askRemind, setAskRemind] = useState(false);
+  const progressTick = useProgressTick();
   const [walking, setWalking] = useState(false);
   const [ceremony, setCeremony] = useState(false);
   const [teaching, setTeaching] = useState<string | null>(null);
@@ -233,6 +245,18 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     });
     return () => sub.remove();
   }, [chanting]);
+  useEffect(() => {
+    if (chanting) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (rejoice) return true;
+      if (!rejoiced.current && deeds.length) {
+        leave();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  });
   const toggleMusic = () => {
     kv.setItem(MUSIC_KEY, music ? 'off' : 'on');
     setMusic(!music);
@@ -546,6 +570,52 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   const pillTop = bars ? stripTop + 62 : stripTop;
   const spaces = (zone === 'hall' ? HALL_SPACES : YARD_SPACES).filter((v) => v.id === 'walk' || available.includes(v.id));
 
+  // Việc lành đã làm trong lần viếng này (từ sổ công đức) — cho gợi ý tiếp theo và màn tùy hỷ
+  const deeds = useMemo(
+    () => journal().filter((j) => j.at >= enteredAt.current && !j.text.startsWith('Thăm ')).map((j) => j.text.split(' · ')[0]).reverse(),
+    [progressTick],
+  );
+  const doneNow = doneToday();
+  const allBells = bells.hall || bells.yard;
+  const next: { label: string; run: () => void } | null = (() => {
+    if (!ready || panel || holding) return null;
+    if (firstVisit) {
+      if (!doneNow.includes('incense') && zone !== 'hall') return { label: 'Vào chánh điện', run: () => void go('hall') };
+      if (!deeds.some((d) => d.startsWith('Thắp'))) return { label: 'Thắp nén hương đầu tiên', run: () => void incense() };
+      if (allBells && !deeds.includes('Thỉnh chuông')) return { label: 'Thỉnh một hồi chuông', run: () => void ringBell() };
+      return { label: 'Tùy hỷ lần viếng đầu', run: () => finishFirstVisit() };
+    }
+    const todo = dailyQuests(today()).find((q) => !doneNow.includes(q));
+    const act: Partial<Record<QuestId, { label: string; run: () => void }>> = {
+      incense: { label: 'Thắp hương', run: () => void incense() },
+      offer: { label: 'Dâng lễ vật', run: () => setSheet('offer') },
+      donate: { label: 'Gieo phước sương', run: () => setSheet('donate') },
+      chant: { label: 'Tụng một bài kinh', run: () => { void perform('chant'); setChanting(true); } },
+      meditate: { label: 'Ngồi thiền 5 phút', run: () => void sitMeditate() },
+      sweep: { label: 'Công quả quét sân', run: () => { setChore((v) => ({ ...v, open: true })); void go('walk'); } },
+      bell: allBells ? { label: 'Thỉnh chuông', run: () => void ringBell() } : undefined,
+      petition: sceneRef.current?.hasPetition ? { label: 'Dâng sớ cầu an', run: () => setSheet('votive') } : undefined,
+      teaching: { label: 'Nghe thầy nhắc', run: () => toast('Chạm vào thầy đứng trước chánh điện') },
+    };
+    return todo ? act[todo] ?? null : null;
+  })();
+  const finishFirstVisit = () => {
+    kv.setItem(FIRST_KEY, 'done');
+    setFirstVisit(false);
+    rejoiced.current = true;
+    track('onboard_done');
+    setRejoice({ first: true });
+  };
+  // Rời chùa sau khi đã làm việc lành ⇒ màn tùy hỷ trước khi về bản đồ (1 lần mỗi lần viếng)
+  const leave = () => {
+    if (!rejoiced.current && deeds.length) {
+      rejoiced.current = true;
+      setRejoice({ first: false, then: onBack });
+      return;
+    }
+    onBack();
+  };
+
   return (
     <View style={s.root}>
       <View style={{ flex: 1 }}>
@@ -570,7 +640,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         {/* Thanh trên: quay lại, tên chùa, nhạc thiền, số dư */}
         <View style={[s.top, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
           <View style={s.topRow}>
-            <Pressable onPress={onBack} style={s.back} accessibilityRole="button" accessibilityLabel="Về bản đồ chùa">
+            <Pressable onPress={leave} style={s.back} accessibilityRole="button" accessibilityLabel="Về bản đồ chùa">
               <Text style={s.backT}>‹</Text>
             </Pressable>
             <View style={{ flex: 1 }}>
@@ -602,6 +672,14 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           <View style={[s.walkPill, { top: pillTop }]} pointerEvents="none" accessibilityLiveRegion="polite">
             <Text style={s.walkT}>🪷 Giờ công phu</Text>
           </View>
+        ) : null}
+
+        {/* Việc tiếp theo: lần viếng đầu dẫn từng bước, sau đó gợi ý việc lành trong ngày */}
+        {next && !walking && !busy && !coach ? (
+          <Pressable onPress={next.run} style={[s.nextPill, { bottom: bars ? DOCK_H + 10 : 14 }]} accessibilityRole="button" accessibilityLabel={`Việc tiếp theo: ${next.label}`}>
+            <Text style={s.nextK}>{firstVisit ? 'Lần viếng đầu' : 'Gợi ý'}</Text>
+            <Text style={s.nextT} numberOfLines={1}>{`${next.label}  ›`}</Text>
+          </Pressable>
         ) : null}
 
         {/* Dải nơi đến (trên) — chia đều bề ngang, không phải cuộn, không che giữa cảnh */}
@@ -728,9 +806,43 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           onDone={() => {
             kv.setItem('dichua:coach-v2', '1');
             setCoach(false);
+            if (firstVisit) track('onboard_start');
           }}
         />
       ) : null}
+
+      <RejoiceCard
+        open={!!rejoice}
+        temple={temple.name}
+        deeds={deeds}
+        first={rejoice?.first}
+        onClose={() => {
+          const then = rejoice?.then;
+          const first = rejoice?.first;
+          setRejoice(null);
+          // ngay sau lần viếng đầu trọn vẹn: hỏi (1 lần) có muốn được nhắc rằm, mùng một không
+          if (first && !reminderPrefs().asked) setAskRemind(true);
+          then?.();
+        }}
+      />
+
+      <Sheet open={askRemind} onClose={() => { setAskRemind(false); void setReminderPrefs({ holy: false }); }} title="Nhắc ngày rằm, mùng một?" bottom={insets.bottom}>
+        <Text style={[k.body, { marginBottom: 12 }]}>App gửi một lời nhắc nhẹ lúc 6:30 sáng ngày rằm, mùng một và các ngày lễ lớn. Không quá một thông báo mỗi ngày, tắt được trong Cá nhân.</Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Btn label="Để sau" kind="ghost" onPress={() => { setAskRemind(false); void setReminderPrefs({ holy: false }); }} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Btn
+              label="Nhắc tôi"
+              onPress={() => {
+                setAskRemind(false);
+                void setReminderPrefs({ holy: true }).then((ok) => toast(ok ? 'Đã bật nhắc rằm, mùng một' : 'Máy chưa cho phép thông báo'));
+              }}
+            />
+          </View>
+        </View>
+      </Sheet>
 
       {/* Cửa hàng dạng popup ngay trong chùa: mua xong bấm "Xong, quay lại" là về chọn lễ vật */}
       <Modal visible={!!shop} animationType="slide" onRequestClose={() => closeShop()} statusBarTranslucent>
@@ -916,6 +1028,9 @@ const s = StyleSheet.create({
   moreT: { flexShrink: 1, color: C.ink, fontSize: 14, fontWeight: '700' },
   side: { position: 'absolute', right: 8, gap: 8 },
   sideBtn: { backgroundColor: '#120c09b3' },
+  nextPill: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, minHeight: 40, borderRadius: 20, backgroundColor: '#2a1c12ee', borderWidth: 1, borderColor: C.gold },
+  nextK: { color: C.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
+  nextT: { color: C.gold, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   walkPill: { position: 'absolute', alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: '#120c09cc', borderWidth: 1, borderColor: C.line },
   walkT: { color: C.ink, fontSize: 12, fontWeight: '600' },
   bottomFloat: { position: 'absolute', left: 8, right: 8, bottom: 8, alignItems: 'stretch' },

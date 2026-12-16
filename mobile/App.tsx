@@ -30,6 +30,8 @@ import { pruneSculptFiles, sculptStore } from './app/gl/sculptStore';
 import { setSculptStore, warmSculptJobs } from '../src/three/sculpt';
 import { refreshConfig } from '../src/lib/config';
 import { startTelemetry, track } from './app/lib/telemetry';
+import { reschedule } from './app/lib/reminders';
+import { startCloudSave } from './app/lib/cloudSave';
 import { setActionSink } from '../src/lib/progress';
 import { BreakReminder } from './app/ui/BreakReminder';
 import { PrivacyScreen } from './app/screens/PrivacyScreen';
@@ -43,6 +45,7 @@ setTimeout(pruneSculptFiles, 4000); // dọn file cũ sau khi app đã mở xong
 startTelemetry();
 setActionSink((id) => track('action', { id }));
 void refreshConfig();
+setTimeout(() => void reschedule(), 3000); // nhắc rằm / mùng một: lên lịch lại 60 ngày tới
 
 type Overlay =
   | { kind: 'temple'; temple: Temple; sect: Sect }
@@ -111,9 +114,13 @@ function Root() {
   }, [done.length, tab, walletTick]);
 
   useEffect(() => {
-    const off = onAuth((u) => setAuthed(isDemo || !!u));
+    const off = onAuth((u) => {
+      setAuthed(isDemo || !!u);
+      if (u) startCloudSave();
+    });
     void initAuth().then(() => {
       setAuthed(isDemo || !!getUser());
+      if (getUser()) startCloudSave(); // sao lưu sổ công đức, hộ chiếu, am thất lên tài khoản
       if (getProfile() && (isDemo || getUser())) {
         void claimDaily()
           .then((w) => w.gift > 0 && toast(`Quà hôm nay: +${w.gift} điểm Liên Hoa`))
@@ -208,6 +215,9 @@ function Root() {
       offer: 'Bấm "Lễ vật" để dâng hoa, quả, đèn',
       donate: 'Bấm "Phước sương" để gieo điểm',
       sweep: 'Ra sân, bấm "Công quả" để quét lá',
+      bell: 'Bấm "Thỉnh chuông" ở thanh dưới',
+      petition: 'Ra sân, bấm "Dâng sớ" ở án dâng sớ',
+      teaching: 'Chạm vào thầy đứng trước chánh điện',
     };
     setOverlay({ kind: 'temple', ...t });
     if (hint[q]) setTimeout(() => toast(hint[q]!), 2800);

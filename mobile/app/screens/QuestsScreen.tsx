@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { QUESTS, STREAK_BONUS, type QuestId } from '../../../src/data/quests';
+import { DAILY_LIMIT, QUESTS, STREAK_BONUS, STREAK_GRACE_DAYS, STREAK_KEEPSAKES, WEEKLY, dailyQuests, questById, type Quest, type QuestId, type WeeklyId } from '../../../src/data/quests';
 import { HOLY_DAYS, fromLunar, holyName, toLunar } from '../../../src/lib/lunar';
-import { claimQuest, getQuestState } from '../../../src/lib/shop';
+import { claimQuest, claimWeekly, getQuestState, getWeeklyState, today, type WeeklyState } from '../../../src/lib/shop';
+import { track } from '../lib/telemetry';
 import { errText, toast, useBalance, useDoneToday } from '../state';
 import { C } from '../theme';
 import { Balance, Btn, Card, Header, Section, k } from '../ui/kit';
@@ -15,7 +16,8 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
   const done = useDoneToday();
   const [claimed, setClaimed] = useState<QuestId[]>([]);
   const [streak, setStreak] = useState({ cur: 0, best: 0 });
-  const [busy, setBusy] = useState<QuestId | null>(null);
+  const [busy, setBusy] = useState<QuestId | WeeklyId | null>(null);
+  const [weekly, setWeekly] = useState<WeeklyState | null>(null);
 
   const refresh = useCallback(() => {
     void getQuestState()
@@ -24,6 +26,7 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
         setStreak({ cur: q.streak, best: q.best });
       })
       .catch(() => {});
+    void getWeeklyState().then(setWeekly).catch(() => {});
   }, []);
   useEffect(refresh, [refresh]);
 
@@ -34,6 +37,22 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
       setClaimed((c) => [...c, id]);
       setStreak({ cur: r.streak, best: r.best });
       toast(r.bonus ? `+${r.reward} Liên Hoa · thưởng chuỗi ${r.streak} ngày +${r.bonus}` : `+${r.reward} Liên Hoa`);
+      track('quest_claim', { id, streak: r.streak });
+      void getWeeklyState().then(setWeekly).catch(() => {});
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const claimW = async (id: WeeklyId) => {
+    setBusy(id);
+    try {
+      const r = await claimWeekly(id);
+      setWeekly((w) => (w ? { ...w, claimed: [...w.claimed, id] } : w));
+      toast(`+${r.reward} Liên Hoa · nhiệm vụ tuần`);
+      track('weekly_claim', { id });
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -42,6 +61,34 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
   };
 
   const next = STREAK_BONUS.map(([d, b]) => ({ d: Math.ceil((streak.cur + 1) / d) * d, b })).sort((a, b) => a.d - b.d)[0];
+  // 3 việc gợi ý hôm nay + việc lành khác đã làm (vẫn nhận được nếu chưa đủ 3)
+  const picks = dailyQuests(today());
+  const extra = QUESTS.filter((q) => !picks.includes(q.id) && (done.includes(q.id) || claimed.includes(q.id)));
+  const full = claimed.length >= DAILY_LIMIT;
+  const row = (q: Quest) => {
+    const isClaimed = claimed.includes(q.id);
+    const isDone = done.includes(q.id);
+    return (
+      <View key={q.id} style={[s.q, (isClaimed || (full && !isClaimed)) && { opacity: 0.6 }]}>
+        <Text style={[s.tick, (isDone || isClaimed) && { color: C.gold, borderColor: C.gold }]} accessibilityLabel={isClaimed ? 'Đã nhận' : isDone ? 'Đã làm' : 'Chưa làm'}>
+          {isDone || isClaimed ? '✓' : ''}
+        </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={s.qT}>{q.name}</Text>
+          <Text style={k.muted}>{`${q.hint} · +${q.reward}`}</Text>
+        </View>
+        {isClaimed ? (
+          <Text style={s.got}>Đã nhận</Text>
+        ) : full ? (
+          <Text style={s.got}>Đủ 3 việc</Text>
+        ) : isDone ? (
+          <Btn label={busy === q.id ? '…' : `Nhận +${q.reward}`} small onPress={() => void claim(q.id)} disabled={busy !== null} />
+        ) : (
+          <Btn label="Làm" small kind="ghost" onPress={() => onGo(q.id)} a11y={`Làm nhiệm vụ: ${q.name}`} />
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -52,29 +99,49 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
           <View style={{ flex: 1 }}>
             <Text style={s.streakT}>ngày liên tục</Text>
             <Text style={k.muted}>{`Kỷ lục ${streak.best} ngày · mốc ${next.d} ngày thưởng thêm ${next.b}`}</Text>
+            <Text style={k.muted}>{`Lỡ ${STREAK_GRACE_DAYS - 1} ngày vẫn giữ chuỗi.`}</Text>
           </View>
         </Card>
+        <View style={s.keeps}>
+          {STREAK_KEEPSAKES.map((kp) => {
+            const got = streak.best >= kp.days;
+            return (
+              <View key={kp.days} style={[s.keep, got && s.keepOn]} accessibilityLabel={`${kp.name}${got ? ', đã đạt' : `, cần ${kp.days} ngày`}`}>
+                <Text style={[s.keepN, got && { color: C.gold }]}>{kp.days}</Text>
+                <Text style={[k.muted, { fontSize: 11, textAlign: 'center' }]} numberOfLines={2}>{kp.name}</Text>
+              </View>
+            );
+          })}
+        </View>
 
-        <Section title="Hôm nay">
+        <Section title={`Hôm nay · nhận ${Math.min(claimed.length, DAILY_LIMIT)}/${DAILY_LIMIT}`}>
           <View style={{ gap: 10, paddingHorizontal: 16 }}>
-            {QUESTS.map((q) => {
-              const isClaimed = claimed.includes(q.id);
-              const isDone = done.includes(q.id);
+            {picks.map((id) => row(questById.get(id)!))}
+            {extra.length ? <Text style={[k.muted, { marginTop: 4 }]}>Việc lành khác đã làm hôm nay</Text> : null}
+            {extra.map(row)}
+          </View>
+        </Section>
+
+        <Section title="Tuần này">
+          <View style={{ gap: 10, paddingHorizontal: 16 }}>
+            {WEEKLY.map((q) => {
+              const have = Math.min(q.goal, weekly?.progress[q.id] ?? 0);
+              const got = weekly?.claimed.includes(q.id);
               return (
-                <View key={q.id} style={[s.q, isClaimed && { opacity: 0.6 }]}>
-                  <Text style={[s.tick, (isDone || isClaimed) && { color: C.gold, borderColor: C.gold }]} accessibilityLabel={isClaimed ? 'Đã nhận' : isDone ? 'Đã làm' : 'Chưa làm'}>
-                    {isDone || isClaimed ? '✓' : ''}
-                  </Text>
-                  <View style={{ flex: 1 }}>
+                <View key={q.id} style={[s.q, got && { opacity: 0.6 }]}>
+                  <View style={{ flex: 1, gap: 4 }}>
                     <Text style={s.qT}>{q.name}</Text>
                     <Text style={k.muted}>{`${q.hint} · +${q.reward}`}</Text>
+                    <View style={s.bar} accessibilityLabel={`Tiến độ ${have} trên ${q.goal}`}>
+                      <View style={[s.barIn, { width: `${(have / q.goal) * 100}%` }]} />
+                    </View>
                   </View>
-                  {isClaimed ? (
+                  {got ? (
                     <Text style={s.got}>Đã nhận</Text>
-                  ) : isDone ? (
-                    <Btn label={busy === q.id ? '…' : `Nhận +${q.reward}`} small onPress={() => void claim(q.id)} disabled={busy !== null} />
+                  ) : have >= q.goal ? (
+                    <Btn label={busy === q.id ? '…' : `Nhận +${q.reward}`} small onPress={() => void claimW(q.id)} disabled={busy !== null} />
                   ) : (
-                    <Btn label="Làm" small kind="ghost" onPress={() => onGo(q.id)} a11y={`Làm nhiệm vụ: ${q.name}`} />
+                    <Text style={s.got}>{`${have}/${q.goal}`}</Text>
                   )}
                 </View>
               );
@@ -169,6 +236,12 @@ const s = StyleSheet.create({
   tick: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: C.line, textAlign: 'center', color: C.gold, fontWeight: '800', lineHeight: 22 },
   qT: { color: C.ink, fontSize: 15, fontWeight: '700' },
   got: { color: C.muted, fontWeight: '600' },
+  keeps: { flexDirection: 'row', gap: 8, marginHorizontal: 16, marginTop: 10 },
+  keep: { flex: 1, alignItems: 'center', padding: 8, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, opacity: 0.55 },
+  keepOn: { borderColor: C.gold, opacity: 1 },
+  keepN: { color: C.muted, fontSize: 20, fontWeight: '800' },
+  bar: { height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden' },
+  barIn: { height: 6, backgroundColor: C.gold },
   cal: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12 },
   wd: { width: '14.2857%', textAlign: 'center', color: C.muted, fontSize: 12, paddingVertical: 4 },
   cell: { width: '14.2857%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },

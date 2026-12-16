@@ -10,12 +10,21 @@
     "android": {
       "package": "com.huynhngochop.dichua",
       "edgeToEdgeEnabled": true,
-      "permissions": ["VIBRATE"]
+      "permissions": [
+        "VIBRATE"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.huynhngochop.dichua",
       "supportsTablet": false
     },
-    "plugins": []
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#e0b158"
+        }
+      ]
+    ]
   }
 }

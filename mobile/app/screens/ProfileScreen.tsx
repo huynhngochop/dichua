@@ -11,6 +11,9 @@ import { DEFAULT_AVATAR, HAIR_COLORS, SKINS, type Avatar, type Hair } from '../.
 import { setSound, soundOn } from '../audio/sound';
 import { AvatarPreview } from '../gl/AvatarPreview';
 import { errText, getProfile, highGfx, saveProfile, setHighGfx, toast, useBalance } from '../state';
+import { bigText, setBigText } from '../lib/fontScale';
+import { lastSynced, uploadSave } from '../lib/cloudSave';
+import { reminderPrefs, setReminderPrefs, type ReminderPrefs } from '../lib/reminders';
 import { C } from '../theme';
 import { Balance, Btn, Card, Chip, ChipRow, Header, Section, k } from '../ui/kit';
 import { hex } from './ShopScreen';
@@ -37,6 +40,13 @@ export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange 
   const [inv, setInv] = useState<Inventory>({});
   const [sound, setSoundState] = useState(soundOn());
   const [gfx, setGfx] = useState(highGfx());
+  const [big, setBig] = useState(bigText());
+  const [rem, setRem] = useState(reminderPrefs());
+  const changeRem = async (p: Partial<ReminderPrefs>) => {
+    const ok = await setReminderPrefs(p);
+    setRem(reminderPrefs());
+    if (!ok) toast('Máy chưa cho phép thông báo — bật trong Cài đặt của máy');
+  };
   const prof = getProfile();
   const [name, setName] = useState(prof?.name ?? '');
   const [sect, setSect] = useState(prof?.sect ?? 'bac-tong');
@@ -201,6 +211,20 @@ export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange 
             <Row label="Đồ hoạ cao (bóng đổ, nhiều cây) — tốn pin hơn">
               <Switch value={gfx} onValueChange={(v) => { setHighGfx(v); setGfx(v); }} trackColor={{ true: C.gold }} accessibilityLabel="Đồ hoạ cao" />
             </Row>
+            <Row label="Chữ lớn (áp dụng khi mở lại app)">
+              <Switch value={big} onValueChange={(v) => { setBigText(v); setBig(v); toast('Đóng và mở lại app để đổi cỡ chữ'); }} trackColor={{ true: C.gold }} accessibilityLabel="Chữ lớn" />
+            </Row>
+            <Row label="Nhắc rằm, mùng một, ngày lễ (6:30 sáng)">
+              <Switch value={rem.holy} onValueChange={(v) => void changeRem({ holy: v })} trackColor={{ true: C.gold }} accessibilityLabel="Nhắc rằm, mùng một" />
+            </Row>
+            <View style={{ gap: 6 }}>
+              <Text style={k.body}>Nhắc giờ công phu mỗi ngày</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {[null, '05:00', '18:00', '21:00'].map((t) => (
+                  <Chip key={t ?? 'off'} label={t ?? 'Tắt'} on={rem.practice === t} onPress={() => void changeRem({ practice: t })} />
+                ))}
+              </View>
+            </View>
             <View style={{ gap: 6 }}>
               <Text style={k.body}>Tên hiển thị</Text>
               <TextInput value={name} onChangeText={setName} onEndEditing={() => { saveProfile({ name, sect }); void setDisplayName(name).catch(() => {}); }} maxLength={40} style={s.input} accessibilityLabel="Tên hiển thị" />
@@ -224,6 +248,8 @@ export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange 
           ) : (
             <>
               <Text style={k.muted}>{`Đã đăng nhập: ${getUser()?.email ?? getUser()?.name ?? ''} · điểm và đồ đã mua dùng chung với trang web.`}</Text>
+              <Text style={k.muted}>{lastSynced() ? `Sổ công đức, hộ chiếu, am thất đã sao lưu lúc ${new Date(lastSynced()!).toLocaleString('vi-VN')}` : 'Sổ công đức, hộ chiếu, am thất tự sao lưu lên tài khoản.'}</Text>
+              <Btn label="Sao lưu ngay" small kind="ghost" onPress={() => void uploadSave().then((ok) => toast(ok ? 'Đã sao lưu' : 'Chưa sao lưu được, thử lại sau'))} />
               <Btn label="Đăng xuất" kind="ghost" onPress={() => void signOut()} />
             </>
           )}

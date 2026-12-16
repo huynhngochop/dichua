@@ -82,6 +82,13 @@ export function useDoneToday(): QuestId[] {
   return d;
 }
 
+/** Số lần tiến độ trên máy thay đổi (sổ công đức, việc đã làm) — dùng làm khoá tính lại. */
+export function useProgressTick(): number {
+  const [n, setN] = useState(0);
+  useEffect(() => onProgress(() => setN((x) => x + 1)), []);
+  return n;
+}
+
 /** Thông báo ngắn ở giữa màn hình. */
 type ToastFn = (msg: string) => void;
 let toastFn: ToastFn = () => {};
