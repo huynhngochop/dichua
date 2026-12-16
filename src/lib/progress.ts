@@ -1,4 +1,5 @@
 import type { QuestId } from '../data/quests';
+import { weekStart } from '../data/quests';
 import { today } from './shop';
 
 /**
@@ -25,6 +26,15 @@ interface Store {
   meditateSec: number;
   passport: Record<string, Stamp>;
   journal?: MeritEntry[];
+  /** Tiến độ tuần (chế độ không có máy chủ dùng để kiểm nhiệm vụ tuần; có máy chủ thì server tự đếm). */
+  week?: WeekLog;
+}
+export interface WeekLog {
+  start: string;
+  temples: string[];
+  /** Ngày có nhận thưởng nhiệm vụ ngày. */
+  questDays: string[];
+  meditateDays: string[];
 }
 
 const JOURNAL_MAX = 300;
@@ -36,6 +46,9 @@ const QUEST_TEXT: Record<QuestId, string> = {
   chant: 'Tụng trọn một bài kinh',
   meditate: 'Ngồi thiền',
   sweep: 'Công quả quét sân',
+  bell: 'Thỉnh chuông',
+  petition: 'Dâng sớ cầu an',
+  teaching: 'Nghe thầy nhắc',
 };
 /** Ngữ cảnh ghi sổ (chùa đang thăm) — màn chùa đặt khi vào, xoá khi rời. */
 let place = '';
@@ -54,6 +67,51 @@ function load(): Store {
   return { day: today(), done: [], meditateSec: 0, passport: {} };
 }
 const save = (s: Store) => localStorage.setItem(KEY, JSON.stringify(s));
+
+function week(s: Store): WeekLog {
+  const start = weekStart(today());
+  if (s.week?.start !== start) s.week = { start, temples: [], questDays: [], meditateDays: [] };
+  return s.week;
+}
+const addOnce = (list: string[], v: string) => {
+  if (!list.includes(v)) list.push(v);
+};
+/** Tiến độ tuần hiện tại (bản sao). */
+export function weekLog(): WeekLog {
+  const s = load();
+  const w = week(s);
+  return { ...w, temples: [...w.temples], questDays: [...w.questDays], meditateDays: [...w.meditateDays] };
+}
+/** Gọi khi nhận thưởng nhiệm vụ ngày thành công. */
+export function noteQuestClaimed(id: QuestId): void {
+  const s = load();
+  const w = week(s);
+  addOnce(w.questDays, today());
+  if (id === 'meditate') addOnce(w.meditateDays, today());
+  save(s);
+}
+
+/** Toàn bộ tiến độ trên máy (để sao lưu lên mây). */
+export const exportProgress = (): string => localStorage.getItem(KEY) ?? '';
+/** Khôi phục từ bản sao lưu: gộp hộ chiếu + sổ công đức, giữ bản trên máy nếu trùng. */
+export function importProgress(raw: string): void {
+  try {
+    const from = JSON.parse(raw) as Store;
+    const s = load();
+    for (const [id, p] of Object.entries(from.passport ?? {})) {
+      const cur = s.passport[id];
+      s.passport[id] = cur ? { ...cur, count: Math.max(cur.count, p.count), first: cur.first < p.first ? cur.first : p.first } : p;
+    }
+    const seen = new Set((s.journal ?? []).map((j) => j.at + j.text));
+    s.journal = [...(s.journal ?? []), ...(from.journal ?? []).filter((j) => !seen.has(j.at + j.text))]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, JOURNAL_MAX);
+    save(s);
+    changed();
+  } catch {
+    // bản sao lưu hỏng ⇒ bỏ qua
+  }
+}
 
 const listeners = new Set<() => void>();
 export function onProgress(cb: () => void): () => void {
@@ -74,9 +132,14 @@ export function logMerit(text: string): void {
 
 export const journal = (): MeritEntry[] => load().journal ?? [];
 
+/** Nơi nhận "việc đã làm" để đo lường (app gắn telemetry; web không gắn). */
+let actionSink: ((id: QuestId) => void) | null = null;
+export const setActionSink = (f: ((id: QuestId) => void) | null) => (actionSink = f);
+
 /** Đánh dấu việc của nhiệm vụ hôm nay; `detail` = mô tả cụ thể cho sổ công đức (vd "Dâng bó hoa sen"). */
 export function markDone(id: QuestId, detail?: string): void {
-  if (id !== 'visit' && id !== 'meditate') logMerit(detail ?? QUEST_TEXT[id]);
+  if (id !== 'visit' && id !== 'meditate' && id !== 'bell') logMerit(detail ?? QUEST_TEXT[id]);
+  actionSink?.(id);
   const s = load();
   if (s.done.includes(id)) return;
   s.done.push(id);
@@ -103,6 +166,7 @@ export function stamp(templeId: string, name: string): Stamp {
   p.count++;
   p.name = name;
   s.passport[templeId] = p;
+  addOnce(week(s).temples, templeId);
   save(s);
   logMerit(`Thăm ${name}`);
   markDone('visit');

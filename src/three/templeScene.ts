@@ -9,7 +9,7 @@ import { buildGarden } from './garden';
 import { Smoke } from './props';
 import { optimizeStatic } from './optimize';
 import { cameraRules } from './scene/camera';
-import { addFestiveLanterns } from './yardFeatures';
+import { addFestiveDecor, type YardDecor } from './yardFeatures';
 import { updateDoors } from './scene/doors';
 import type { BuildCtx } from './ctx';
 import { NavRecorder, type Spot } from '../sim/navrec';
@@ -113,10 +113,10 @@ export interface TempleScene {
   offerItem(item: OfferItem, slotId: string): Promise<boolean>;
   /** Cầm lễ vật trên tay (null = cất đi) rồi tự đi tới trước bàn lễ; true khi đã tới. */
   holdItem(item: OfferItem | null): Promise<boolean>;
-  /** Chùa có lò hoá vàng. */
-  readonly hasFurnace: boolean;
-  /** Đi tới lò hoá vàng, vái rồi bỏ vàng mã vào lò (lửa bùng lên). */
-  burnVotive(): Promise<boolean>;
+  /** Chùa có án dâng sớ. */
+  readonly hasPetition: boolean;
+  /** Đi tới án dâng sớ, vái rồi đặt sớ lên khay (cuộn sớ cất vào hòm). */
+  offerPetition(): Promise<boolean>;
   /** Lễ vật đang cầm trên tay. */
   heldItem(): OfferItem | null;
   /**
@@ -148,7 +148,7 @@ export async function createTempleScene(
   engine: EngineHost,
   t: TempleSceneInput,
   startAt: ViewName = 'gate',
-  opts: { player?: Avatar | null; onProgress?: (p: number, label: string) => void; festive?: boolean; hour?: number; onStep?: (hard: boolean) => void; onCeremony?: (on: boolean) => void } = {},
+  opts: { player?: Avatar | null; onProgress?: (p: number, label: string) => void; festive?: boolean; decor?: YardDecor[]; hour?: number; onStep?: (hard: boolean) => void; onCeremony?: (on: boolean) => void } = {},
 ): Promise<TempleScene> {
   const progress = async (p: number, label: string) => {
     opts.onProgress?.(p, label);
@@ -208,7 +208,9 @@ export async function createTempleScene(
   mark('điện');
   await progress(0.4, 'Bày sân vườn, cây cối');
   const garden = buildGarden(yardRoot, ctx, hall, hallZ);
-  if (opts.festive) addFestiveLanterns(yardRoot, ctx, hall.front + 2, garden.gateZ - 1); // ngày lễ: giăng đèn lồng
+  // rằm / mùng một: đèn lồng đỏ; mùa lễ (src/data/events.ts): trang trí riêng của mùa
+  const decor: YardDecor[] = [...(opts.decor ?? []), ...(opts.festive && !opts.decor?.length ? (['red-lanterns'] as YardDecor[]) : [])];
+  if (decor.length) addFestiveDecor(yardRoot, ctx, hall.front + 2, garden.gateZ - 1, decor);
   mark('sân');
   await progress(0.65, 'Sắp đặt cảnh');
 
@@ -1026,17 +1028,17 @@ export async function createTempleScene(
     },
     altarSlots: () => ALTAR_SLOTS.map((x) => ({ id: x.id, label: x.label, taken: slotObjs.has(x.id) })),
     heldItem: () => heldInfo,
-    hasFurnace: !!garden.furnace,
-    burnVotive: async () => {
-      const f = garden.furnace;
+    hasPetition: !!garden.petition,
+    offerPetition: async () => {
+      const f = garden.petition;
       if (!f || !player) return false;
       if (!(await walkTo(f.stand.x, f.stand.z, f.yaw))) return false;
       const pl = player;
       pl.goalYaw = f.yaw;
       setPose(pl, 'offer');
-      await wait(1500);
-      f.burn(5);
       await wait(1200);
+      f.place(4.5);
+      await wait(1600);
       if (pl.pose === 'offer') setPose(pl, 'idle');
       return true;
     },

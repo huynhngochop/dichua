@@ -100,3 +100,32 @@ test('Lời thầy nhắc và giờ công phu', async () => {
   assert.equal(teachingFor(-1), TEACHINGS[TEACHINGS.length - 1]);
   assert.ok(isChantHour(4.5) && isChantHour(17) && !isChantHour(12) && !isChantHour(19));
 });
+
+test('mùa lễ: Tết, Phật Đản, Vu Lan đúng ngày âm; tắt từ xa được', async () => {
+  const { activeEvent, nextEvent, EVENTS } = await import('../src/data/events.ts');
+  const { fromLunar } = await import('../src/lib/lunar.ts');
+  const at = (d: number, m: number, y: number) => {
+    const [dd, mm, yy] = fromLunar(d, m, y)!;
+    return new Date(yy, mm - 1, dd, 12);
+  };
+  assert.equal(activeEvent(at(1, 1, 2027))?.id, 'tet');
+  assert.equal(activeEvent(at(14, 1, 2027))?.id, 'ram-gieng');
+  assert.equal(activeEvent(at(15, 4, 2027))?.id, 'phat-dan');
+  assert.equal(activeEvent(at(10, 7, 2027))?.id, 'vu-lan');
+  assert.equal(activeEvent(at(20, 5, 2027)), null);
+  assert.equal(activeEvent(at(15, 4, 2027), ['phat-dan']), null, 'tắt từ xa');
+  assert.equal(nextEvent(at(1, 4, 2027), 30)?.event.id, 'phat-dan');
+  const { CATALOG } = await import('../src/data/catalog.ts');
+  for (const it of CATALOG) if (it.event) assert.ok(EVENTS.some((e) => e.id === it.event), `${it.id}: sự kiện lạ`);
+});
+
+test('cấu hình từ xa: mặc định an toàn, bỏ khoá lạ / sai kiểu', async () => {
+  const { mergeConfig, DEFAULT_CONFIG } = await import('../src/lib/config.ts');
+  assert.equal(DEFAULT_CONFIG.publicPrayers, false);
+  assert.equal(DEFAULT_CONFIG.livePeers, false);
+  const c = mergeConfig([{ key: 'publicPrayers', value: true }, { key: 'breakMinutes', value: '9' }, { key: 'evil', value: 1 }, { key: 'disabledEvents', value: ['tet'] }]);
+  assert.equal(c.publicPrayers, true);
+  assert.equal(c.breakMinutes, 60, 'sai kiểu giữ mặc định');
+  assert.deepEqual(c.disabledEvents, ['tet']);
+  assert.ok(!('evil' in c));
+});

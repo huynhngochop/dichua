@@ -30,7 +30,7 @@ const HAIRS: Record<'male' | 'female', { id: Hair; label: string }[]> = {
 };
 
 /** Tab Cá nhân: nhân vật (xem trước 3D), túi đồ, hộ chiếu dấu chùa, cài đặt, nguồn. */
-export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: number; onShop: () => void; onSources: () => void; onSectChange: (s: string) => void }) {
+export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange }: { top: number; onShop: () => void; onSources: () => void; onPrivacy: () => void; onSectChange: (s: string) => void }) {
   const balance = useBalance();
   const [av, setAv] = useState<Avatar>(DEFAULT_AVATAR);
   const [saved, setSaved] = useState<Avatar>(DEFAULT_AVATAR);
@@ -218,6 +218,7 @@ export function ProfileScreen({ top, onShop, onSources, onSectChange }: { top: n
 
         <View style={{ paddingHorizontal: 16, marginTop: 16, gap: 10 }}>
           <Btn label="Nguồn âm thanh, kinh văn & giấy phép" kind="ghost" onPress={onSources} />
+          <Btn label="Quyền riêng tư" kind="ghost" onPress={onPrivacy} />
           {isDemo ? (
             <Text style={k.muted}>Dữ liệu (điểm, đồ đã mua, hộ chiếu) đang lưu trên máy này.</Text>
           ) : (

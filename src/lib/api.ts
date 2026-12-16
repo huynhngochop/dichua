@@ -1,5 +1,6 @@
 import { isDemo, supabase } from './supabase';
 import { getUser } from './auth';
+import { config } from './config';
 import { DEMO_SECTS, DEMO_TEMPLES } from '../data/demo';
 import type { OfferingKind, Prayer, Sect, Temple } from '../types';
 
@@ -113,13 +114,18 @@ export async function offer(templeId: string, kind: OfferingKind): Promise<void>
   if (error) throw error;
 }
 
+/**
+ * Lời nguyện để hiển thị. Cờ `publicPrayers` tắt (mặc định) ⇒ chỉ lời nguyện của chính mình
+ * (không cho người lạ đọc ⇒ không thành tương tác nhiều người qua máy chủ; xem src/lib/config.ts).
+ */
 export async function getPrayers(templeId: string, limit = 30): Promise<Prayer[]> {
+  const pub = config().publicPrayers;
   if (isDemo) return demo().prayers.filter((p) => p.temple_id === templeId).slice(0, limit);
-  const { data, error } = await supabase!
-    .from('prayers')
-    .select('id,temple_id,display_name,content,created_at')
-    .eq('temple_id', templeId)
-    .eq('is_public', true)
+  const me = getUser();
+  if (!pub && !me) return [];
+  let q = supabase!.from('prayers').select('id,temple_id,display_name,content,created_at').eq('temple_id', templeId);
+  q = pub ? q.eq('is_public', true) : q.eq('user_id', me!.id);
+  const { data, error } = await q
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) throw error;
@@ -127,12 +133,13 @@ export async function getPrayers(templeId: string, limit = 30): Promise<Prayer[]
 }
 
 export async function addPrayer(templeId: string, content: string, isPublic: boolean): Promise<Prayer> {
+  if (!config().publicPrayers) isPublic = false;
   const name = (getUser()?.name ?? 'Phật tử').slice(0, 40);
   const text = content.trim().slice(0, 280);
   if (isDemo) {
     const p: Prayer = { id: Date.now(), temple_id: templeId, display_name: name, content: text, created_at: new Date().toISOString() };
     const s = demo();
-    if (isPublic) s.prayers.unshift(p);
+    s.prayers.unshift(p); // demo: chỉ lưu trên máy này
     s.prayers = s.prayers.slice(0, 200);
     saveDemo(s);
     return p;
@@ -182,7 +189,8 @@ export interface LiveRoom {
 }
 
 export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = null): LiveRoom {
-  if (isDemo) {
+  // Thấy người chơi thật khác = tương tác nhiều người qua máy chủ (game G1, cần giấy phép) ⇒ tắt theo cờ từ xa
+  if (isDemo || !config().livePeers) {
     h.onPresence(1);
     return { leave: () => {}, move: () => {}, setAvatar: () => {} };
   }

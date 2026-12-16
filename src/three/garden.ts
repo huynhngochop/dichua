@@ -8,7 +8,7 @@ import {
 } from './props';
 import type { HallInfo } from './halls';
 import { addBonsai, addFlowerBeds, addRockery, type Bed } from './landscape';
-import { addOutdoorBuddha, addPaperFurnace, type PaperFurnace } from './yardFeatures';
+import { addOutdoorBuddha, addPetitionAltar, type PetitionAltar } from './yardFeatures';
 
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 const inside = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
@@ -20,8 +20,8 @@ export interface GardenInfo {
   groundR: number;
   bell?: Bell;
   courtMidZ: number;
-  /** Lò hoá vàng (null nếu sân không còn chỗ). */
-  furnace: PaperFurnace | null;
+  /** Án dâng sớ (null nếu sân không còn chỗ). */
+  petition: PetitionAltar | null;
   courtW: number;
   /** Sân lát (world) — nơi lá rụng và làm công quả quét sân. */
   yard: Rect;
@@ -314,11 +314,11 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
       break;
     }
   }
-  // Lò hoá vàng: góc sân gần cổng, miệng lò quay vào sân
-  let furnace: PaperFurnace | null = null;
+  // Án dâng sớ: góc sân gần cổng, mặt án quay vào sân
+  let petition: PetitionAltar | null = null;
   for (const [fx, fz, ry] of [[-(courtW / 2 - 2), gateZ - 3.2, Math.PI / 2], [courtW / 2 - 2, gateZ - 6.5, -Math.PI / 2], [-(courtW / 2 - 2), hall.front + 5, Math.PI / 2]] as const) {
     if (free(fx, fz, 1.4) && free(fx + Math.sin(ry) * 1.6, fz, 0.6)) {
-      furnace = addPaperFurnace(parent, ctx, fx, fz, ry);
+      petition = addPetitionAltar(parent, ctx, fx, fz, ry);
       occ.push({ x: fx, z: fz, r: 1.3 }, { x: fx + Math.sin(ry) * 1.6, z: fz, r: 0.7 });
       break;
     }
@@ -398,7 +398,7 @@ export function buildGarden(parent: THREE.Object3D, ctx: BuildCtx, hall: HallInf
   parent.add(hills);
   mesh(parent, new THREE.CircleGeometry(groundR + 120, 24), kit.std(P.ground, { rough: 1 }), 0, -0.05, 0, { rx: -Math.PI / 2, shadow: false });
 
-  return { navBounds, gateZ, groundR, bell, courtMidZ, courtW, yard, bin, furnace };
+  return { navBounds, gateZ, groundR, bell, courtMidZ, courtW, yard, bin, petition };
 }
 
 /** Đồi: nửa trên hình cầu, đỉnh hơi nhọn, sườn gợn sống núi (tính một lần, dùng chung mọi đồi). */

@@ -4,6 +4,7 @@ import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { createTempleScene, HALL_VIEWS, type ChorePhase, type PlayerAct, type TempleScene, type ViewName } from '../../../src/three/templeScene';
 import { getAvatar, getInventory, donate, useItem, type Inventory } from '../../../src/lib/shop';
 import { addPrayer, getPrayers, joinTemple, offer, recordVisit, type LiveRoom } from '../../../src/lib/api';
+import { config } from '../../../src/lib/config';
 import { logMerit, markDone, setMeritPlace, stamp } from '../../../src/lib/progress';
 import { isHolyToday } from '../../../src/lib/lunar';
 import { LAY_PERIOD } from '../../../src/sim/pose';
@@ -22,6 +23,8 @@ import { ChantPanel } from '../ui/ChantPanel';
 import { StatueIcon } from '../ui/StatueIcon';
 import { CoachMarks } from '../ui/CoachMarks';
 import { TEACHINGS, teachingFor } from '../../../src/data/teachings';
+import { activeEvent } from '../../../src/data/events';
+import { track } from '../lib/telemetry';
 
 type Zone = 'hall' | 'yard';
 type SpaceId = ViewName | 'walk';
@@ -47,7 +50,7 @@ const HALL_SPACES: { id: SpaceId; icon: Icon; label: string }[] = [
   { id: 'walk', icon: '🚶', label: 'Đi bộ' },
 ];
 const OFFER_TEXT: Record<OfferingKind, string> = {
-  votive: 'hoá vàng',
+  votive: 'dâng sớ',
   incense: 'thắp hương',
   flower: 'dâng hoa',
   fruit: 'dâng mâm quả',
@@ -71,6 +74,8 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   const sceneRef = useRef<TempleScene | null>(null);
   const roomRef = useRef<LiveRoom | null>(null);
   const size = useRef({ w: 1, h: 1 });
+  // sự kiện mùa lễ đang diễn ra (trang trí sân, lời chào); tắt gấp được bằng app_config.disabledEvents
+  const season = useMemo(() => activeEvent(new Date(), config().disabledEvents), []);
   const balance = useBalance();
   const [ready, setReady] = useState(false);
   const [view, setView] = useState<SpaceId>('gate');
@@ -118,6 +123,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       stopDrone();
       roomRef.current?.leave();
       roomRef.current = null;
+      if (engineRef.current?.lastFps) track('temple_fps', { slug: temple.slug, fps: Math.round(engineRef.current.lastFps) });
       sceneRef.current?.dispose();
       engineRef.current?.dispose();
       sceneRef.current = null;
@@ -139,6 +145,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         player: avatar,
         onProgress: (p, label) => setLoad({ p, label }),
         festive: !!isHolyToday(),
+        decor: season?.decor,
         onStep: (hard) => {
           if (soundOn.current) sfx.step(hard);
         },
@@ -156,6 +163,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       // một số máy không hỗ trợ: bỏ qua, shader biên dịch khi vẽ lần đầu
     }
     console.warn(`[dichua] dựng chùa ${temple.slug}: ${Date.now() - t0} ms`);
+    track('temple_ready', { slug: temple.slug, ms: Date.now() - t0, tier: highGfx() ? 'high' : 'low', event: season?.id ?? '' });
     sceneRef.current = scene;
     engine.start();
     setAvailable(scene.available);
@@ -191,6 +199,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     const p = stamp(temple.id, temple.name);
     void recordVisit(temple).catch(() => {});
     toast(p.count === 1 ? `Đã đóng dấu ${temple.name} vào hộ chiếu` : `Thăm ${temple.name} lần thứ ${p.count}`);
+    if (season) setTimeout(() => toast(`🏮 ${season.name}: ${season.greeting}`), 2600);
   };
 
   // Không gian hiện tại theo VỊ TRÍ NHÂN VẬT (không theo góc nhìn): việc trong chánh điện
@@ -280,7 +289,10 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     const r = sc.tapScreen((x / w) * 2 - 1, -(y / h) * 2 + 1);
     if (r) Vibration.vibrate(8); // rung nhẹ xác nhận chạm
     if (r === 'taken') toast('Bồ đoàn này đã có người ngồi');
-    else if (r === 'monk') setTeaching(teachingFor(teachIdx.current++));
+    else if (r === 'monk') {
+      setTeaching(teachingFor(teachIdx.current++));
+      markDone('teaching');
+    }
     else if (r === 'door') void go('hall'); // chạm cửa chánh điện ⇒ mở cửa bước vào, khung bao quát
     else if (r?.startsWith('slot:')) void placeAt(r.slice(5)); // chạm vòng sáng trên bàn lễ
     else if (r === 'hold') toast(targets?.length ? 'Chạm vào một ô tròn trên bàn thờ để đặt lễ vật' : 'Đợi bạn tới sát bàn thờ đã nhé');
@@ -378,6 +390,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     sfx.bell();
     logMerit('Thỉnh chuông');
     void offer(temple.id, 'bell').catch(() => {});
+    markDone('bell');
   };
 
   // Lễ vật: chọn món trong túi đồ ⇒ nhân vật cầm trên tay, tự đi tới trước bàn thờ;
@@ -442,8 +455,8 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
     return () => clearInterval(id);
   }, [holding, busy]);
 
-  // Hoá vàng: dùng 1 vàng mã / sớ trong túi ⇒ nhân vật tới lò, vái, bỏ vào lò (lửa bùng)
-  const burn = async (it: CatalogItem) => {
+  // Dâng sớ: dùng 1 lá sớ trong túi ⇒ nhân vật tới án, vái, đặt sớ lên khay (cuộn sớ cất vào hòm)
+  const petition = async (it: CatalogItem) => {
     const sc = sceneRef.current;
     if (!sc) return;
     setBusy(true);
@@ -451,9 +464,9 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       const left = await useItem(it.id, temple.id);
       setInv((v) => ({ ...v, [it.id]: left }));
       setSheet(null);
-      await sc.burnVotive();
-      logMerit(`Hoá ${it.name.toLowerCase()}`);
-      toast(`Đã hoá ${it.name.toLowerCase()}`);
+      await sc.offerPetition();
+      markDone('petition', `Dâng ${it.name.toLowerCase()}`);
+      toast(`Đã dâng ${it.name.toLowerCase()}`);
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -517,7 +530,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   ];
   const yardActions: { icon: string; label: string; run: () => void }[] = [
     ...(bells.yard ? [{ icon: '🔔', label: 'Thỉnh chuông', run: () => void ringBell() }] : []),
-    ...(sceneRef.current?.hasFurnace ? [{ icon: '🔥', label: 'Hoá vàng', run: () => setSheet('votive') }] : []),
+    ...(sceneRef.current?.hasPetition ? [{ icon: '📜', label: 'Dâng sớ', run: () => setSheet('votive') }] : []),
     { icon: '🧹', label: 'Công quả', run: () => { setMeditate(false); setChore((v) => ({ ...v, open: true })); void go('walk'); } },
     { icon: '✍️', label: 'Lời nguyện', run: () => setSheet('prayer') },
   ];
@@ -769,22 +782,22 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'votive'} onClose={() => setSheet(null)} title="Lò hoá vàng" bottom={insets.bottom}>
+      <Sheet open={sheet === 'votive'} onClose={() => setSheet(null)} title="Án dâng sớ" bottom={insets.bottom}>
         {votives.length ? (
           <View style={{ gap: 8 }}>
             {votives.map((it) => (
-              <Pressable key={it.id} onPress={() => void burn(it)} disabled={busy} style={s.row} accessibilityRole="button" accessibilityLabel={`Hoá ${it.name}, còn ${inv[it.id]}`}>
+              <Pressable key={it.id} onPress={() => void petition(it)} disabled={busy} style={s.row} accessibilityRole="button" accessibilityLabel={`Dâng ${it.name}, còn ${inv[it.id]}`}>
                 <View style={[s.dot, { backgroundColor: hex(it.color) }]} />
                 <Text style={[k.body, { flex: 1 }]}>{it.name}</Text>
                 <Text style={s.qty}>{`× ${inv[it.id]}`}</Text>
               </Pressable>
             ))}
-            <Btn label="Mua thêm vàng mã, sớ" kind="ghost" onPress={() => setShop('votive')} />
+            <Btn label="Mua thêm sớ" kind="ghost" onPress={() => setShop('votive')} />
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            <Text style={k.body}>Túi đồ chưa có vàng mã hay sớ.</Text>
-            <Btn label="Mua vàng mã, sớ" onPress={() => setShop('votive')} />
+            <Text style={k.body}>Túi đồ chưa có sớ cầu an / cầu siêu.</Text>
+            <Btn label="Mua sớ" onPress={() => setShop('votive')} />
           </View>
         )}
       </Sheet>
@@ -818,10 +831,11 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   );
 }
 
-/** Viết lời nguyện (công khai hoặc riêng) + xem lời nguyện của mọi người. Nội dung người dùng chỉ hiển thị dạng chữ. */
+/** Viết lời nguyện + xem lại (riêng tư theo mặc định; công khai chỉ khi cờ từ xa bật). Nội dung người dùng chỉ hiển thị dạng chữ. */
 function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose: () => void; temple: Temple; bottom: number }) {
   const [text, setText] = useState('');
-  const [pub, setPub] = useState(true);
+  const canPublic = config().publicPrayers;
+  const [pub, setPub] = useState(canPublic);
   const [list, setList] = useState<Prayer[]>([]);
   const [sent, setSent] = useState('');
   useEffect(() => {
@@ -830,7 +844,7 @@ function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose
   const send = async () => {
     try {
       const p = await addPrayer(temple.id, text, pub);
-      if (pub) setList((l) => [p, ...l]);
+      setList((l) => [p, ...l]);
       logMerit('Gửi lời nguyện');
       setSent(text.trim());
       setText('');
@@ -843,8 +857,8 @@ function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose
     <Sheet open={open} onClose={onClose} title="Lời nguyện" bottom={bottom}>
       <TextInput value={text} onChangeText={setText} placeholder="Con xin nguyện…" placeholderTextColor="#8a7760" multiline maxLength={280} style={s.prayer} accessibilityLabel="Nội dung lời nguyện" />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8 }}>
-        <Switch value={pub} onValueChange={setPub} trackColor={{ true: C.gold }} accessibilityLabel="Công khai lời nguyện" />
-        <Text style={[k.muted, { flex: 1 }]}>{pub ? 'Công khai (mọi người viếng chùa đều thấy)' : 'Chỉ mình tôi'}</Text>
+        {canPublic ? <Switch value={pub} onValueChange={setPub} trackColor={{ true: C.gold }} accessibilityLabel="Công khai lời nguyện" /> : null}
+        <Text style={[k.muted, { flex: 1 }]}>{canPublic && pub ? 'Công khai (mọi người viếng chùa đều thấy)' : 'Riêng tư — chỉ mình bạn xem lại được'}</Text>
         <Btn label="Gửi" small onPress={() => void send()} disabled={!text.trim()} />
       </View>
       {sent ? (

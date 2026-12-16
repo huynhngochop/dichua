@@ -1,4 +1,5 @@
 import { addPrayer, getPrayers, getTemple, joinTemple, offer, recordVisit, templeStats } from '../lib/api';
+import { config } from '../lib/config';
 import { bell, chime, onSoundChange, soundOn, woodfish } from '../lib/audio';
 import { getUser } from '../lib/auth';
 import { claimDaily, donate, getAvatar, getInventory, onBalance, useItem, type Inventory } from '../lib/shop';
@@ -15,7 +16,7 @@ import { createStage, nextFrame } from './stage';
 import type { ViewName } from '../three/templeScene';
 
 const OFFER_TEXT: Record<OfferingKind, string> = {
-  votive: 'hoá vàng',
+  votive: 'dâng sớ',
   incense: 'thắp một nén hương',
   flower: 'dâng hoa',
   fruit: 'dâng quả',
@@ -389,12 +390,13 @@ const temple: Page = async (el, { slug }) => {
 function buildPrayerPanel(templeId: string) {
   const list = h('ul', { class: 'prayers__list' });
   const text = h('textarea', { maxlength: 280, rows: 3, placeholder: 'Con xin nguyện…', 'aria-label': 'Lời nguyện' });
-  const pub = h('input', { type: 'checkbox', checked: true });
+  const canPublic = config().publicPrayers;
+  const pub = h('input', { type: 'checkbox', checked: canPublic });
   const count = h('small', { class: 'muted' }, '0/280');
   text.addEventListener('input', () => (count.textContent = `${text.value.length}/280`));
   const form = h('form', { class: 'stack' },
     text,
-    h('div', { class: 'row row--between' }, h('label', { class: 'check' }, pub, ' Công khai'), count),
+    h('div', { class: 'row row--between' }, canPublic ? h('label', { class: 'check' }, pub, ' Công khai') : h('small', { class: 'muted' }, 'Riêng tư — chỉ mình bạn xem lại được'), count),
     h('button', { class: 'btn btn--gold btn--block', type: 'submit' }, 'Gửi lời nguyện'),
   );
   const el = h('aside', { class: 'panel prayers', hidden: true },

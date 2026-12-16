@@ -28,18 +28,28 @@ import { MeditateScreen } from './app/screens/MeditateScreen';
 import { SourcesScreen } from './app/screens/SourcesScreen';
 import { pruneSculptFiles, sculptStore } from './app/gl/sculptStore';
 import { setSculptStore, warmSculptJobs } from '../src/three/sculpt';
+import { refreshConfig } from '../src/lib/config';
+import { startTelemetry, track } from './app/lib/telemetry';
+import { setActionSink } from '../src/lib/progress';
+import { BreakReminder } from './app/ui/BreakReminder';
+import { PrivacyScreen } from './app/screens/PrivacyScreen';
 
 // Texture dựng bằng code (ngói, gỗ, hoành phi) vẽ bằng Skia thay cho <canvas> của web.
 setSurfaceFactory(skiaSurfaceFactory);
 // Khối tượng điêu khắc lưu ra file: chỉ tính một lần, các lần mở chùa sau đọc lại
 setSculptStore(sculptStore);
 setTimeout(pruneSculptFiles, 4000); // dọn file cũ sau khi app đã mở xong
+// Số liệu sử dụng ẩn danh + cấu hình từ xa (bật/tắt tính năng không cần cập nhật app)
+startTelemetry();
+setActionSink((id) => track('action', { id }));
+void refreshConfig();
 
 type Overlay =
   | { kind: 'temple'; temple: Temple; sect: Sect }
   | { kind: 'chant' }
   | { kind: 'meditate' }
-  | { kind: 'sources' };
+  | { kind: 'sources' }
+  | { kind: 'privacy' };
 
 /** Chùa gợi ý cho nhiệm vụ: chùa viếng lần trước, chưa có thì chùa lớn nhất của tông người dùng chọn. */
 async function suggestedTemple(style: string): Promise<{ temple: Temple; sect: Sect } | null> {
@@ -183,6 +193,8 @@ function Root() {
         return <MeditateScreen sect={sect} onClose={close} insets={insets} />;
       case 'sources':
         return <SourcesScreen onClose={close} insets={insets} />;
+      case 'privacy':
+        return <PrivacyScreen onClose={close} insets={insets} />;
     }
   }
 
@@ -216,7 +228,13 @@ function Root() {
         {tab === 'nhiemvu' && <QuestsScreen top={insets.top} onGo={(q) => void doQuest(q)} />}
         {tab === 'cuahang' && <ShopScreen top={insets.top} initial={shopCat} onClose={backFromShop} />}
         {tab === 'canhan' && (
-          <ProfileScreen top={insets.top} onShop={() => goShop('outfit')} onSources={() => setOverlay({ kind: 'sources' })} onSectChange={() => setProfile(getProfile())} />
+          <ProfileScreen
+            top={insets.top}
+            onShop={() => goShop('outfit')}
+            onSources={() => setOverlay({ kind: 'sources' })}
+            onPrivacy={() => setOverlay({ kind: 'privacy' })}
+            onSectChange={() => setProfile(getProfile())}
+          />
         )}
       </View>
       {/* Banner cố định ngay trên menu dưới */}
@@ -231,6 +249,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <Root />
+      <BreakReminder />
       <ToastHost />
     </SafeAreaProvider>
   );

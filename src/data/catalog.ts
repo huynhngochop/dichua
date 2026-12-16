@@ -3,7 +3,10 @@
  * (chạy `node scripts/gen-shop-seed.mjs` để sinh supabase/seed_shop.sql).
  * Giá tính bằng điểm Liên Hoa (tiền ảo trong site).
  */
-export type ItemCategory = 'beads' | 'bracelet' | 'flower' | 'fruit' | 'lamp' | 'outfit' | 'votive';
+export type ItemCategory = 'beads' | 'bracelet' | 'flower' | 'fruit' | 'lamp' | 'outfit' | 'votive' | 'decor';
+
+/** Ô bày trí trong am thất (mỗi ô đặt 1 món cùng ô). */
+export type DecorSlot = 'altar' | 'censer' | 'bell' | 'pond' | 'tree' | 'lamp' | 'garden';
 
 export interface OutfitLook {
   top: number;
@@ -30,6 +33,10 @@ export interface CatalogItem {
   /** Gợi ý theo tông (trang phục), null = mọi tông. */
   sect?: string | null;
   free?: boolean;
+  /** Đồ bày am thất: đặt ở ô nào. */
+  slot?: DecorSlot;
+  /** Chỉ bày bán trong sự kiện mùa lễ này (id trong src/data/events.ts). */
+  event?: string;
 }
 
 const bead = (id: string, name: string, desc: string, price: number, color: number): CatalogItem[] => [
@@ -59,9 +66,27 @@ export const CATALOG: CatalogItem[] = [
   { id: 'den-sen', category: 'lamp', name: 'Đèn hoa sen', desc: 'Ngọn đèn cầu an.', price: 10, color: 0xffb347, consumable: true },
   { id: 'den-duoc', category: 'lamp', name: 'Đèn dầu bơ', desc: 'Đèn bơ kiểu Himalaya.', price: 14, color: 0xffcf6a, consumable: true },
 
-  // Vàng mã / sớ — hoá ở lò hoá vàng ngoài sân
-  { id: 'vang-ma', category: 'votive', name: 'Xấp vàng mã', desc: 'Giấy tiền vàng bạc, hoá ở lò hoá vàng ngoài sân.', price: 6, color: 0xe2b23c, consumable: true },
-  { id: 'so-cau-an', category: 'votive', name: 'Sớ cầu an', desc: 'Lá sớ cầu bình an cho gia đình, hoá sau khi lễ.', price: 10, color: 0xf0d48a, consumable: true },
+  // Sớ — dâng ở án dâng sớ ngoài sân (không đốt; không bán vàng mã: Giáo hội khuyến cáo bỏ đốt vàng mã ở chùa)
+  { id: 'so-cau-an', category: 'votive', name: 'Sớ cầu an', desc: 'Lá sớ cầu bình an cho gia đình, đặt lên án dâng sớ.', price: 10, color: 0xf0d48a, consumable: true },
+  { id: 'so-cau-sieu', category: 'votive', name: 'Sớ cầu siêu', desc: 'Lá sớ hồi hướng cho người thân đã khuất.', price: 10, color: 0xe8dcc0, consumable: true },
+
+  // Lễ vật mùa lễ — chỉ hiện trong cửa hàng khi sự kiện đang diễn ra (src/data/events.ts)
+  { id: 'den-long-tet', category: 'lamp', name: 'Đèn lồng đỏ ngày Tết', desc: 'Ngọn đèn đầu năm cầu an cho cả nhà.', price: 12, color: 0xd8261c, consumable: true, event: 'tet' },
+  { id: 'hoa-mai-tet', category: 'flower', name: 'Cành mai vàng', desc: 'Mai vàng đón xuân, dâng lên Tam Bảo.', price: 18, color: 0xf2c230, consumable: true, event: 'tet' },
+  { id: 'den-sen-phat-dan', category: 'lamp', name: 'Đèn hoa sen Phật Đản', desc: 'Hoa đăng mừng ngày Đức Phật đản sanh.', price: 12, color: 0xf4a0c0, consumable: true, event: 'phat-dan' },
+  { id: 'hoa-hong-vu-lan', category: 'flower', name: 'Bông hồng Vu Lan', desc: 'Bông hồng nhớ ơn cha mẹ mùa báo hiếu.', price: 12, color: 0xd8344a, consumable: true, event: 'vu-lan' },
+
+  // Đồ bày am thất (mua một lần, đặt vào ô tương ứng)
+  { id: 'am-ban-tho', category: 'decor', name: 'Bàn thờ gỗ', desc: 'Bàn thờ gỗ mộc với tượng Phật ngồi nhỏ.', price: 0, color: 0x7a4a2a, consumable: false, free: true, slot: 'altar' },
+  { id: 'am-ban-tho-son', category: 'decor', name: 'Bàn thờ sơn son thếp vàng', desc: 'Bàn thờ sơn son, tượng Phật thếp vàng.', price: 400, color: 0xa83a2a, consumable: false, slot: 'altar' },
+  { id: 'am-lu-huong', category: 'decor', name: 'Lư hương đồng', desc: 'Lư hương đồng ba chân đặt trước sân.', price: 80, color: 0x9a7a3a, consumable: false, slot: 'censer' },
+  { id: 'am-chuong-dong', category: 'decor', name: 'Chuông đồng nhỏ', desc: 'Quả chuông treo dưới giá gỗ, thỉnh mỗi sáng.', price: 150, color: 0xb08a3a, consumable: false, slot: 'bell' },
+  { id: 'am-ho-sen', category: 'decor', name: 'Hồ sen', desc: 'Hồ nước nhỏ với lá sen và hoa sen hồng.', price: 220, color: 0x4a8a6a, consumable: false, slot: 'pond' },
+  { id: 'am-cay-bo-de', category: 'decor', name: 'Cây bồ đề', desc: 'Cây bồ đề tán rộng che mát am.', price: 200, color: 0x4a7a3a, consumable: false, slot: 'tree' },
+  { id: 'am-cay-thong', category: 'decor', name: 'Cây thông', desc: 'Thông xanh dáng thẳng, gió reo.', price: 160, color: 0x3a5a3a, consumable: false, slot: 'tree' },
+  { id: 'am-den-da', category: 'decor', name: 'Đèn đá', desc: 'Trụ đèn đá thắp lúc chiều tà.', price: 100, color: 0x9a9a90, consumable: false, slot: 'lamp' },
+  { id: 'am-non-bo', category: 'decor', name: 'Hòn non bộ', desc: 'Núi đá nhỏ có thác nước.', price: 180, color: 0x7a7a70, consumable: false, slot: 'garden' },
+  { id: 'am-bonsai', category: 'decor', name: 'Chậu bonsai', desc: 'Cây cảnh dáng trực, đặt trên đôn sứ.', price: 120, color: 0x5a7a3a, consumable: false, slot: 'garden' },
 
   // Trang phục
   { id: 'thuong-phuc', category: 'outfit', name: 'Thường phục trắng', desc: 'Áo trắng, quần sẫm — trang phục lịch sự đi chùa.', price: 0, color: 0xf2efe6, consumable: false, free: true, sect: null,
@@ -86,6 +111,9 @@ export const CATALOG: CatalogItem[] = [
 
 export const byId = new Map(CATALOG.map((i) => [i.id, i]));
 
+/** Vật phẩm đã ngừng bán → giá hoàn Liên Hoa cho số còn trong túi (server: migration 20261216, demo: shop.ts). */
+export const RETIRED: Record<string, number> = { 'vang-ma': 6 };
+
 /** Y phục tăng ni theo tông (chỉ NPC). */
 export const MONASTIC: Record<string, OutfitLook> = {
   'bac-tong': { top: 0x8a6a3a, bottom: 0x8a6a3a, robe: 0xd6a238, robeLen: 1, shoes: 0x2a2220, monastic: true },
@@ -102,7 +130,8 @@ export const CATEGORY_LABEL: Record<ItemCategory, string> = {
   fruit: 'Mâm quả',
   lamp: 'Đèn',
   outfit: 'Trang phục',
-  votive: 'Vàng mã',
+  votive: 'Sớ',
+  decor: 'Am thất',
 };
 
 /** Điểm tặng mỗi ngày và lần đầu. */

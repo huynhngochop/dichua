@@ -1,7 +1,9 @@
 import { isDemo, supabase } from './supabase';
-import { CATALOG, DAILY_GIFT, WELCOME_GIFT, byId, type CatalogItem } from '../data/catalog';
+import { CATALOG, DAILY_GIFT, RETIRED, WELCOME_GIFT, byId, type CatalogItem } from '../data/catalog';
 import { DEFAULT_AVATAR, sanitizeAvatar, type Avatar } from '../sim/avatar';
-import { questById, streakBonus, type QuestId } from '../data/quests';
+import { DAILY_LIMIT, STREAK_GRACE_DAYS, questById, streakBonus, weekStart, weeklyById, type QuestId, type WeeklyId } from '../data/quests';
+import { noteQuestClaimed, weekLog } from './progress';
+import { config } from './config';
 
 /**
  * Ví Liên Hoa, cửa hàng, túi đồ, nhân vật, phước sương.
@@ -32,14 +34,31 @@ interface Demo {
   /** Nhiệm vụ đã nhận thưởng: ngày → danh sách. */
   quests?: { day: string; ids: QuestId[] };
   streak?: { current: number; best: number; last: string | null };
+  weekly?: { week: string; ids: WeeklyId[] };
+  ads?: { day: string; n: number };
 }
 export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 function load(): Demo | null {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Demo) : null;
+    const d = raw ? (JSON.parse(raw) as Demo) : null;
+    if (d) refundRetired(d);
+    return d;
   } catch {
     return null;
+  }
+}
+/** Vật phẩm ngừng bán (vàng mã) còn trong túi ⇒ hoàn Liên Hoa theo giá cũ, một lần. */
+function refundRetired(d: Demo): void {
+  let back = 0;
+  for (const [id, price] of Object.entries(RETIRED)) {
+    const n = d.inv[id] ?? 0;
+    if (n > 0) back += n * price;
+    delete d.inv[id];
+  }
+  if (back > 0) {
+    d.balance += back;
+    localStorage.setItem(KEY, JSON.stringify(d));
   }
 }
 const save = (d: Demo) => localStorage.setItem(KEY, JSON.stringify(d));
@@ -174,11 +193,10 @@ export interface QuestResult {
   best: number;
 }
 
-const prevDay = (d: string) => {
-  const t = new Date(d + 'T00:00:00Z');
-  t.setUTCDate(t.getUTCDate() - 1);
-  return t.toISOString().slice(0, 10);
-};
+/** Số ngày giữa hai ngày YYYY-MM-DD. */
+const gapDays = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+/** Chuỗi còn sống nếu lần cuối cách hôm nay ≤ STREAK_GRACE_DAYS ngày (lỡ 1 ngày vẫn giữ). */
+const alive = (last: string | null | undefined, day: string) => !!last && gapDays(last, day) <= STREAK_GRACE_DAYS;
 
 /**
  * Nhận thưởng nhiệm vụ. Có Supabase ⇒ RPC claim_quest (server kiểm tra đã làm thật, 1 lần/ngày, tính chuỗi ngày).
@@ -191,11 +209,12 @@ export async function claimQuest(id: QuestId): Promise<QuestResult> {
     const day = today();
     if (d.quests?.day !== day) d.quests = { day, ids: [] };
     if (d.quests.ids.includes(id)) demoErr('Bạn đã nhận thưởng nhiệm vụ này hôm nay');
+    if (d.quests.ids.length >= DAILY_LIMIT) demoErr(`Mỗi ngày nhận tối đa ${DAILY_LIMIT} nhiệm vụ`);
     d.quests.ids.push(id);
     const st = d.streak ?? { current: 0, best: 0, last: null };
     let bonus = 0;
     if (st.last !== day) {
-      st.current = st.last === prevDay(day) ? st.current + 1 : 1;
+      st.current = alive(st.last, day) ? st.current + 1 : 1;
       st.best = Math.max(st.best, st.current);
       st.last = day;
       bonus = streakBonus(st.current);
@@ -204,11 +223,13 @@ export async function claimQuest(id: QuestId): Promise<QuestResult> {
     d.balance += q.reward + bonus;
     save(d);
     emit(d.balance);
+    noteQuestClaimed(id);
     return { balance: d.balance, reward: q.reward, bonus, streak: st.current, best: st.best };
   }
   const { data, error } = await supabase!.rpc('claim_quest', { p_quest: id });
   if (error) throw error;
   const r = data as QuestResult;
+  noteQuestClaimed(id);
   emit(Number(r.balance));
   return { balance: Number(r.balance), reward: Number(r.reward), bonus: Number(r.bonus), streak: Number(r.streak), best: Number(r.best) };
 }
@@ -219,16 +240,98 @@ export async function getQuestState(): Promise<{ claimed: QuestId[]; streak: num
   if (isDemo) {
     const d = load();
     const st = d?.streak;
-    const alive = st && (st.last === day || st.last === prevDay(day));
-    return { claimed: d?.quests?.day === day ? d.quests.ids : [], streak: alive ? st.current : 0, best: st?.best ?? 0 };
+    return { claimed: d?.quests?.day === day ? d.quests.ids : [], streak: st && alive(st.last, day) ? st.current : 0, best: st?.best ?? 0 };
   }
   const [c, s] = await Promise.all([
     supabase!.from('quest_claims').select('quest').eq('day', day),
     supabase!.from('streaks').select('current,best,last_day').maybeSingle(),
   ]);
   const row = s.data as { current: number; best: number; last_day: string | null } | null;
-  const alive = row && (row.last_day === day || row.last_day === prevDay(day));
-  return { claimed: ((c.data ?? []) as { quest: QuestId }[]).map((r) => r.quest), streak: alive ? row.current : 0, best: row?.best ?? 0 };
+  return { claimed: ((c.data ?? []) as { quest: QuestId }[]).map((r) => r.quest), streak: row && alive(row.last_day, day) ? row.current : 0, best: row?.best ?? 0 };
+}
+
+// ───── Nhiệm vụ tuần ─────
+
+export interface WeeklyState {
+  week: string;
+  claimed: WeeklyId[];
+  /** Tiến độ hiện tại theo nhiệm vụ. */
+  progress: Record<WeeklyId, number>;
+}
+
+/** Tiến độ tuần: có máy chủ ⇒ RPC weekly_progress (đếm trong dữ liệu thật), demo ⇒ sổ tuần trên máy. */
+export async function getWeeklyState(): Promise<WeeklyState> {
+  const wk = weekStart(today());
+  if (isDemo) {
+    const w = weekLog();
+    const d = load();
+    return {
+      week: wk,
+      claimed: d?.weekly?.week === wk ? d.weekly.ids : [],
+      progress: { 'w-temples': w.temples.length, 'w-days': w.questDays.length, 'w-meditate': w.meditateDays.length },
+    };
+  }
+  const { data, error } = await supabase!.rpc('weekly_progress');
+  if (error) throw error;
+  const r = data as { week: string; claimed: WeeklyId[] | null; progress: Record<WeeklyId, number> };
+  return { week: r.week, claimed: r.claimed ?? [], progress: r.progress };
+}
+
+export async function claimWeekly(id: WeeklyId): Promise<{ balance: number; reward: number }> {
+  const q = weeklyById.get(id);
+  if (!q) throw new Error('Nhiệm vụ không tồn tại');
+  if (isDemo) {
+    const st = await getWeeklyState();
+    if (st.claimed.includes(id)) demoErr('Bạn đã nhận thưởng nhiệm vụ tuần này');
+    if ((st.progress[id] ?? 0) < q.goal) demoErr('Chưa hoàn thành nhiệm vụ tuần');
+    const d = load() ?? demoErr('Hãy nhận quà Liên Hoa trước');
+    if (d.weekly?.week !== st.week) d.weekly = { week: st.week, ids: [] };
+    d.weekly.ids.push(id);
+    d.balance += q.reward;
+    save(d);
+    emit(d.balance);
+    return { balance: d.balance, reward: q.reward };
+  }
+  const { data, error } = await supabase!.rpc('claim_weekly', { p_quest: id });
+  if (error) throw error;
+  const r = data as { balance: number; reward: number };
+  emit(Number(r.balance));
+  return { balance: Number(r.balance), reward: Number(r.reward) };
+}
+
+// ───── Quảng cáo có thưởng ─────
+
+/** Điểm Liên Hoa cho mỗi lần xem hết quảng cáo có thưởng (SQL claim_ad_reward giống hệt). */
+export const AD_REWARD = 10;
+
+/** Số lần còn được xem hôm nay. */
+export async function adRewardsLeft(): Promise<number> {
+  const limit = config().rewardedPerDay;
+  if (isDemo) {
+    const d = load();
+    return Math.max(0, limit - (d?.ads?.day === today() ? d.ads.n : 0));
+  }
+  const { data } = await supabase!.from('ad_rewards').select('n').eq('day', today()).maybeSingle();
+  return Math.max(0, limit - Number((data as { n: number } | null)?.n ?? 0));
+}
+
+/** Gọi sau khi SDK báo đã xem xong quảng cáo. Server giới hạn số lần mỗi ngày. */
+export async function claimAdReward(): Promise<{ balance: number; left: number }> {
+  if (isDemo) {
+    const d = load() ?? demoErr('Hãy nhận quà Liên Hoa trước');
+    if (d.ads?.day !== today()) d.ads = { day: today(), n: 0 };
+    if (d.ads.n >= config().rewardedPerDay) demoErr('Hôm nay đã nhận đủ quà xem quảng cáo');
+    d.ads.n++;
+    d.balance += AD_REWARD;
+    save(d);
+    emit(d.balance);
+    return { balance: d.balance, left: config().rewardedPerDay - d.ads.n };
+  }
+  const { data, error } = await supabase!.rpc('claim_ad_reward');
+  if (error) throw error;
+  const r = data as { balance: number; left: number };
+  emit(Number(r.balance));
+  return { balance: Number(r.balance), left: Number(r.left) };
 }
 
 /** Số dư hiện tại (không nhận quà). */
