@@ -6,7 +6,10 @@ import { join } from 'node:path';
 // Lịch sử đo (Hermes bytecode): 3770 KB khung 3D ban đầu → 4029 KB đủ màn + âm thanh tổng hợp
 // → 4700 KB khi thêm supabase-js + react-native-url-polyfill (đồng bộ ví / túi đồ với web; URL của RN thiếu setter
 // mà supabase-js cần). Ngân sách = đo thực + ~5% đệm; tăng phải có lý do trong PR.
-const BUDGET_KB = { js: 4950, asset: 300 };
+// → 4958 KB thêm nhiệm vụ tuần, số liệu, nhắc lễ (expo-notifications), am thất, widget Android
+// → 5082 KB thêm expo-iap (+124 KB: gỡ quảng cáo / hội viên qua Google Play Billing; đo bằng cách bỏ import).
+//   Ngân sách 5250 KB (~3% đệm).
+const BUDGET_KB = { js: 5250, asset: 300 };
 
 const root = process.argv[2] ?? 'mobile/dist';
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));

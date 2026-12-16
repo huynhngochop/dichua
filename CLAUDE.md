@@ -72,3 +72,17 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 - Nhiệm vụ: sửa `src/data/quests.ts` và RPC `claim_quest` cùng lúc (test kiểm tra thưởng khớp). Nhiệm vụ kiểm chứng được phải kiểm trong dữ liệu thật ở server.
 - Lá rụng / công quả: `src/three/chores.ts` + `TempleScene.chores`. Thùng rác, giá chổi khai báo vật cản trong `garden.ts`.
 - Bản ghi tụng theo (`src/data/recordings.ts`): chỉ CC0 / CC BY / phạm vi công cộng, ghi đủ tác giả + trang nguồn; app có quảng cáo nên không dùng NC/ND.
+
+## Thương mại hoá, đo lường, tuân thủ
+
+- Cờ từ xa: bảng `app_config` + `src/lib/config.ts` (`publicPrayers`, `livePeers`, `breakMinutes`, `rewardedPerDay`, `disabledEvents`). Mặc định an toàn: lời nguyện riêng tư, tắt "người cùng viếng" (rủi ro phân loại G1 theo NĐ 147). Bật lại chỉ khi đã có kiểm duyệt + tư vấn pháp lý.
+- Số liệu sử dụng: app gọi RPC `log_events` (ẩn danh theo mã máy, tắt được trong Quyền riêng tư) — `mobile/app/lib/telemetry.ts`. Không gửi tên, lời nguyện, vị trí. Xem số liệu qua view `stats_*` (chỉ service role).
+- Không hoá vàng mã (khuyến nghị GHPGVN): dùng án dâng sớ (`addPetitionAltar`, spot `'petition'`). `vang-ma` đã ngừng bán, hoàn Liên Hoa qua `RETIRED` trong catalog.
+- Nhiệm vụ ngày: 3 việc xoay vòng (`dailyQuests`), trần `DAILY_LIMIT` ở cả client lẫn `claim_quest`; chuỗi ngày mềm (`STREAK_GRACE_DAYS`); nhiệm vụ tuần `claim_weekly`. Sửa thưởng ⇒ sửa cả `quests.ts` và migration (test so khớp).
+- Mùa lễ: `src/data/events.ts` (theo âm lịch) ⇒ trang trí sân (`YardDecor`) + vật phẩm `event` chỉ bán trong dịp lễ.
+- Am thất (`src/three/hermitage.ts`): mỗi món decor phải có `slot`; thêm món mới ⇒ thêm nhánh dựng trong `build`. Bố cục lưu `dichua:hermitage`.
+- Quảng cáo có thưởng: chỉ khi người chơi tự bấm; thưởng do RPC `claim_ad_reward` (giới hạn/ngày). Chưa có SSV ⇒ đừng tăng thưởng lớn.
+- Mua trong app (`mobile/app/lib/billing.ts`, expo-iap): quyền lợi chỉ ở máy (không quảng cáo, huy hiệu). Không cộng tiền ảo từ giao dịch khi chưa kiểm biên lai ở server.
+- Sao lưu tiến độ: bảng `saves` (RLS chủ sở hữu), `mobile/app/lib/cloudSave.ts`. Thêm khoá kv cần sao lưu ⇒ thêm vào `EXTRA_KEYS`.
+- Nhắc giờ nghỉ (`BreakReminder`), nhắc rằm/mùng một (expo-notifications, chỉ khi người dùng đồng ý), chữ lớn (`fontScale.ts`).
+- Widget Android (`mobile/app/widget/widget.tsx`): chỉ đọc dữ liệu trên máy, không gọi mạng.

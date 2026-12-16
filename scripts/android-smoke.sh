@@ -154,7 +154,9 @@ if alive; then
   step "Bỏ thùng rác" "tap_ui '^Bỏ thùng rác' 60" 10
   shot 17-bo-rac
 
-  step "Về bản đồ" "tap_ui '[|]Về bản đồ chùa$'" 4
+  step "Về bản đồ" "tap_ui '[|]Về bản đồ chùa$'" 3
+  # đã làm việc lành trong lần viếng ⇒ thẻ tùy hỷ hiện trước khi về bản đồ
+  step "Thẻ tùy hỷ: Xong" "tap_ui '^Xong[|]' 20" 4
   shot 18-ban-do-sau-khi-vieng
   step "Sang tab Cửa hàng" "tap_ui '^Cửa hàng[|]'" 3
   step "Tab Chùa ⇒ vào thẳng chùa lần trước" "tap_ui '^Chùa[|]'" 3
@@ -180,6 +182,9 @@ if alive; then
   step "Back ⇒ về tab Chùa" "adb shell input keyevent 4" 3
   step "Tab Cá nhân" "tap_ui '^Cá nhân[|]' 20" 3
   shot 23-man-lon-ca-nhan
+  step "Mở Am thất" "tap_ui 'Am thất của tôi' 20" 8
+  shot 24-am-that
+  step "Back ở Am thất ⇒ về Cá nhân" "adb shell input keyevent 4" 3
   adb shell input keyevent 4; sleep 2
   if ! alive; then echo "App thoát khi bấm Back ở tab con (phải về tab Chùa)"; FAIL=1; fi
   adb shell settings put system font_scale 1.0
