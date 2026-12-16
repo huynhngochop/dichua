@@ -58,3 +58,30 @@ reset role;
 select 'final wallet' as check, balance from public.wallets;
 select 'temple' as check, visit_count, donation_total from public.temples where slug = 'bai-dinh';
 select 'top temple' as check, slug from public.temples order by visit_count desc limit 1;
+
+-- ───── Thương mại hoá (20261216) ─────
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+-- tối đa 3 nhiệm vụ / ngày (đã nhận visit, offer, chant)
+do $$ begin perform public.claim_quest('teaching'); raise exception 'FAIL: nhận nhiệm vụ thứ 4'; exception when sqlstate 'P0001' then raise notice 'ok: tối đa 3 nhiệm vụ / ngày'; end $$;
+-- nhiệm vụ tuần: đã viếng 1 chùa, 1 ngày có nhiệm vụ ⇒ chưa đủ
+select 'weekly' as check, public.weekly_progress()->'progress' as progress;
+do $$ begin perform public.claim_weekly('w-temples'); raise exception 'FAIL: chưa đủ 3 chùa'; exception when sqlstate 'P0001' then raise notice 'ok: chặn nhiệm vụ tuần chưa xong'; end $$;
+-- quảng cáo có thưởng: 5 lần / ngày
+select public.claim_ad_reward() from generate_series(1, 5);
+do $$ begin perform public.claim_ad_reward(); raise exception 'FAIL: lần thứ 6'; exception when sqlstate 'P0001' then raise notice 'ok: tối đa 5 lần xem quảng cáo / ngày'; end $$;
+-- sao lưu: ghi / đọc của mình
+insert into public.saves (data) values ('{"v":1}');
+select 'saves mine' as check, count(*) from public.saves;
+-- số liệu sử dụng: ghi qua RPC, tên sai bị bỏ qua, không ai đọc thẳng được
+select 'log_events' as check, public.log_events('device-test-1', '0.2.0', '[{"name":"app_open"},{"name":"BAD NAME"},{"name":"temple_ready","props":{"ms":1200}}]');
+select 'events visible to user' as check, count(*) from public.app_events;
+do $$ begin perform public.log_events('x', '', '[]'); raise exception 'FAIL: mã máy ngắn'; exception when sqlstate 'P0001' then raise notice 'ok: chặn mã máy sai'; end $$;
+select 'config' as check, count(*) from public.app_config where key in ('publicPrayers', 'livePeers') and value = 'false'::jsonb;
+-- vàng mã ngừng bán: mua bị chặn
+do $$ begin perform public.buy_item('vang-ma', 1); raise exception 'FAIL: vẫn bán vàng mã'; exception when sqlstate 'P0001' or sqlstate 'P0002' then raise notice 'ok: ngừng bán vàng mã'; end $$;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+select 'other sees saves' as check, count(*) from public.saves;
+do $$ begin if (select count(*) from public.saves) <> 0 then raise exception 'FAIL: thấy bản sao lưu người khác'; end if; end $$;
+reset role;
+do $$ begin if (select count(*) from public.app_events) <> 2 then raise exception 'FAIL: số sự kiện'; end if; end $$;
