@@ -54,3 +54,20 @@ test('tiến độ: sổ tuần, sao lưu và gộp sổ công đức', async ()
   assert.deepEqual(ids, ['t1', 't2', 't3']);
   assert.equal(pr.passport().find((s) => s.templeId === 't1')!.count, 2);
 });
+
+test('sổ ấn chùa: gom theo miền, đếm đủ dấu', async () => {
+  const { sealBook, regionOf } = await import('../src/lib/sealbook.ts');
+  const { DEMO_TEMPLES } = await import('../src/data/demo.ts');
+  assert.equal(regionOf('Hà Nội'), 'bac');
+  assert.equal(regionOf('Huế'), 'trung');
+  assert.equal(regionOf('Lâm Đồng'), 'tay-nguyen');
+  assert.equal(regionOf('TP. Hồ Chí Minh'), 'nam');
+  const bac = DEMO_TEMPLES.filter((t) => regionOf(t.province) === 'bac');
+  const stamps = bac.map((t) => ({ templeId: t.id, name: t.name, first: '2026-12-01', count: 1 }));
+  const book = sealBook(DEMO_TEMPLES, stamps);
+  assert.equal(book.reduce((n, g) => n + g.total, 0), DEMO_TEMPLES.length);
+  const b = book.find((g) => g.region === 'bac')!;
+  assert.ok(b.complete && b.done === bac.length);
+  assert.ok(book.filter((g) => g.region !== 'bac').every((g) => !g.complete && g.done === 0));
+  assert.deepEqual(book.map((g) => g.region), ['bac', 'trung', 'tay-nguyen', 'nam']);
+});

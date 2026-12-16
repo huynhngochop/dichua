@@ -3,6 +3,9 @@ import { Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View
 import { CATALOG, CATEGORY_LABEL } from '../../../src/data/catalog';
 import { DEMO_SECTS } from '../../../src/data/demo';
 import { journal, passport } from '../../../src/lib/progress';
+import { sealBook } from '../../../src/lib/sealbook';
+import { getSects, getTemplesBySect } from '../../../src/lib/api';
+import type { Temple } from '../../../src/types';
 import { upcomingHolyDays } from '../../../src/lib/lunar';
 import { getUser, setDisplayName, signOut } from '../../../src/lib/auth';
 import { isDemo } from '../../../src/lib/supabase';
@@ -33,7 +36,7 @@ const HAIRS: Record<'male' | 'female', { id: Hair; label: string }[]> = {
 };
 
 /** Tab Cá nhân: nhân vật (xem trước 3D), túi đồ, hộ chiếu dấu chùa, cài đặt, nguồn. */
-export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange }: { top: number; onShop: () => void; onSources: () => void; onPrivacy: () => void; onSectChange: (s: string) => void }) {
+export function ProfileScreen({ top, onShop, onSources, onPrivacy, onHermitage, onSectChange }: { top: number; onShop: () => void; onSources: () => void; onPrivacy: () => void; onHermitage: () => void; onSectChange: (s: string) => void }) {
   const balance = useBalance();
   const [av, setAv] = useState<Avatar>(DEFAULT_AVATAR);
   const [saved, setSaved] = useState<Avatar>(DEFAULT_AVATAR);
@@ -66,6 +69,14 @@ export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange 
   const beads = owned(inv, 'beads');
   const bracelets = owned(inv, 'bracelet');
   const stamps = passport();
+  const [allTemples, setAllTemples] = useState<Temple[]>([]);
+  useEffect(() => {
+    void getSects()
+      .then((ss) => Promise.all(ss.map((x) => getTemplesBySect(x.id).catch(() => [] as Temple[]))))
+      .then((ls) => setAllTemples(ls.flat()))
+      .catch(() => {});
+  }, []);
+  const book = useMemo(() => sealBook(allTemples, stamps), [allTemples, stamps.length]);
   const merits = journal();
   const upcoming = upcomingHolyDays(new Date(), 45).slice(0, 6);
   const [showAll, setShowAll] = useState(false);
@@ -87,6 +98,7 @@ export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange 
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={{ paddingHorizontal: 16 }}>
           <AvatarPreview avatar={av} />
+          <Btn label="🏯 Am thất của tôi" kind="ghost" onPress={onHermitage} />
         </View>
 
         <Section title="Nhân vật" action={dirty ? <Btn label="Lưu" small onPress={() => void save()} /> : undefined}>
@@ -141,20 +153,41 @@ export function ProfileScreen({ top, onShop, onSources, onPrivacy, onSectChange 
           </View>
         </Section>
 
-        <Section title={`Hộ chiếu chùa · ${stamps.length} dấu`}>
-          <View style={s.stamps}>
-            {stamps.length ? (
-              stamps.map((p) => (
+        <Section title={`Sổ ấn chùa · ${stamps.length} dấu`}>
+          {!stamps.length ? <Text style={[k.muted, { paddingHorizontal: 16, marginBottom: 8 }]}>Thăm một ngôi chùa để nhận dấu đầu tiên.</Text> : null}
+          {book.length ? (
+            book.map((g) => (
+              <View key={g.region} style={{ marginBottom: 12 }}>
+                <Text style={s.region} accessibilityRole="header">{`${g.complete ? '🏅 ' : ''}${g.name} · ${g.done}/${g.total} chùa`}</Text>
+                <View style={s.stamps}>
+                  {g.temples.map((t) =>
+                    t.stamp ? (
+                      <View key={t.id} style={s.stamp} accessibilityLabel={`${t.name}, đã thăm ${t.stamp.count} lần, lần đầu ${t.stamp.first}`}>
+                        <Text style={s.stampT} numberOfLines={2}>{t.name}</Text>
+                        <Text style={s.stampD}>{t.stamp.first.split('-').reverse().join('/')}</Text>
+                        <Text style={s.stampD}>{`${t.stamp.count} lần`}</Text>
+                      </View>
+                    ) : (
+                      <View key={t.id} style={[s.stamp, s.stampEmpty]} accessibilityLabel={`${t.name}, ${t.province}, chưa thăm`}>
+                        <Text style={s.emptyT} numberOfLines={2}>{t.name}</Text>
+                        <Text style={s.emptyD}>{t.province}</Text>
+                      </View>
+                    ),
+                  )}
+                </View>
+              </View>
+            ))
+          ) : (
+            <View style={s.stamps}>
+              {stamps.map((p) => (
                 <View key={p.templeId} style={s.stamp} accessibilityLabel={`${p.name}, đã thăm ${p.count} lần, lần đầu ${p.first}`}>
                   <Text style={s.stampT} numberOfLines={2}>{p.name}</Text>
                   <Text style={s.stampD}>{p.first.split('-').reverse().join('/')}</Text>
                   <Text style={s.stampD}>{`${p.count} lần`}</Text>
                 </View>
-              ))
-            ) : (
-              <Text style={k.muted}>Thăm một ngôi chùa để nhận dấu đầu tiên.</Text>
-            )}
-          </View>
+              ))}
+            </View>
+          )}
           {/* Chia sẻ hộ chiếu: người chơi tự giới thiệu app cho bạn bè (lời rủ đi chùa cùng) */}
           {stamps.length ? (
             <View style={{ paddingHorizontal: 16, marginTop: 10 }}>
@@ -286,5 +319,9 @@ const s = StyleSheet.create({
   stamp: { width: 100, height: 100, borderRadius: 50, borderWidth: 2, borderColor: '#c4473a', alignItems: 'center', justifyContent: 'center', padding: 8, transform: [{ rotate: '-8deg' }] },
   stampT: { color: '#e46a5c', fontWeight: '800', fontSize: 11, textAlign: 'center' },
   stampD: { color: '#e46a5c', fontSize: 10 },
+  stampEmpty: { borderStyle: 'dashed', borderColor: '#6b5a4a', transform: [] },
+  emptyT: { color: '#8a7a68', fontWeight: '700', fontSize: 11, textAlign: 'center' },
+  emptyD: { color: '#6b5a4a', fontSize: 10 },
+  region: { color: C.gold, fontWeight: '800', fontSize: 14, paddingHorizontal: 16, marginBottom: 6 },
   input: { minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel2, color: C.ink, paddingHorizontal: 12, fontSize: 16 },
 });

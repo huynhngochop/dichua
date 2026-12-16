@@ -35,6 +35,7 @@ import { startCloudSave } from './app/lib/cloudSave';
 import { setActionSink } from '../src/lib/progress';
 import { BreakReminder } from './app/ui/BreakReminder';
 import { PrivacyScreen } from './app/screens/PrivacyScreen';
+import { HermitageScreen } from './app/screens/HermitageScreen';
 
 // Texture dựng bằng code (ngói, gỗ, hoành phi) vẽ bằng Skia thay cho <canvas> của web.
 setSurfaceFactory(skiaSurfaceFactory);
@@ -52,7 +53,8 @@ type Overlay =
   | { kind: 'chant' }
   | { kind: 'meditate' }
   | { kind: 'sources' }
-  | { kind: 'privacy' };
+  | { kind: 'privacy' }
+  | { kind: 'hermitage' };
 
 /** Chùa gợi ý cho nhiệm vụ: chùa viếng lần trước, chưa có thì chùa lớn nhất của tông người dùng chọn. */
 async function suggestedTemple(style: string): Promise<{ temple: Temple; sect: Sect } | null> {
@@ -202,6 +204,8 @@ function Root() {
         return <SourcesScreen onClose={close} insets={insets} />;
       case 'privacy':
         return <PrivacyScreen onClose={close} insets={insets} />;
+      case 'hermitage':
+        return <HermitageScreen sect={sect} onClose={close} insets={insets} />;
     }
   }
 
@@ -243,6 +247,7 @@ function Root() {
             onShop={() => goShop('outfit')}
             onSources={() => setOverlay({ kind: 'sources' })}
             onPrivacy={() => setOverlay({ kind: 'privacy' })}
+            onHermitage={() => setOverlay({ kind: 'hermitage' })}
             onSectChange={() => setProfile(getProfile())}
           />
         )}

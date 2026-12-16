@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { activeEvent } from '../../../src/data/events';
+import { config } from '../../../src/lib/config';
 import { CATALOG, CATEGORY_LABEL, type CatalogItem, type ItemCategory } from '../../../src/data/catalog';
 import { buy, getInventory, getShop, type Inventory } from '../../../src/lib/shop';
 import { errText, toast, useBalance } from '../state';
 import { C } from '../theme';
 import { Balance, Btn, Chip, ChipRow, Header, k } from '../ui/kit';
 
-const CATS: ItemCategory[] = ['flower', 'fruit', 'lamp', 'votive', 'outfit', 'beads', 'bracelet'];
+const CATS: ItemCategory[] = ['flower', 'fruit', 'lamp', 'votive', 'decor', 'outfit', 'beads', 'bracelet'];
 export const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 /** Tab Cửa hàng: lễ vật (dùng 1 lần ở chùa), trang phục và chuỗi hạt (mặc/đeo lâu dài). */
@@ -23,7 +25,12 @@ export function ShopScreen({ top, initial, onClose, bottom = 0 }: { top: number;
     void getInventory().then(setInv).catch(() => {});
   }, []);
 
-  const list = useMemo(() => items.filter((i) => i.category === cat), [items, cat]);
+  // Vật phẩm theo mùa lễ chỉ bán trong dịp lễ (món đã mua vẫn hiện để biết đang có)
+  const season = useMemo(() => activeEvent(new Date(), config().disabledEvents)?.id ?? null, []);
+  const list = useMemo(
+    () => items.filter((i) => i.category === cat && (!i.event || i.event === season || (inv[i.id] ?? 0) > 0)).sort((a, b) => Number(!!b.event) - Number(!!a.event)),
+    [items, cat, season, inv],
+  );
 
   const doBuy = async (it: CatalogItem, qty: number) => {
     setBusy(it.id);
@@ -31,7 +38,7 @@ export function ShopScreen({ top, initial, onClose, bottom = 0 }: { top: number;
       const r = await buy(it.id, qty);
       setInv((v) => ({ ...v, [it.id]: r.qty }));
       setBought(`${qty > 1 ? `${qty} ` : ''}${it.name.toLowerCase()}`);
-      if (!onClose) toast(it.consumable ? `Đã mua ${qty} ${it.name.toLowerCase()} — dâng ở chùa trong mục Lễ vật` : `Đã mua ${it.name} — mặc/đeo trong mục Cá nhân`);
+      if (!onClose) toast(it.consumable ? `Đã mua ${qty} ${it.name.toLowerCase()} — dâng ở chùa trong mục Lễ vật` : it.category === 'decor' ? `Đã mua ${it.name} — bày trong Am thất (mục Cá nhân)` : `Đã mua ${it.name} — mặc/đeo trong mục Cá nhân`);
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -56,7 +63,7 @@ export function ShopScreen({ top, initial, onClose, bottom = 0 }: { top: number;
             <View style={s.row}>
               <View style={[s.sw, { backgroundColor: hex(item.color) }]} accessibilityElementsHidden />
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.t}>{item.name}</Text>
+                <Text style={s.t}>{item.name}{item.event ? '  · Mùa lễ' : ''}</Text>
                 <Text style={k.muted}>{item.desc}</Text>
                 <Text style={s.price}>{item.free ? 'Miễn phí' : `❀ ${item.price}`}{item.consumable && have ? ` · đang có ${have}` : ''}</Text>
               </View>
