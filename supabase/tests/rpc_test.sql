@@ -77,11 +77,20 @@ select 'saves mine' as check, count(*) from public.saves;
 select 'log_events' as check, public.log_events('device-test-1', '0.2.0', '[{"name":"app_open"},{"name":"BAD NAME"},{"name":"temple_ready","props":{"ms":1200}}]');
 select 'events visible to user' as check, count(*) from public.app_events;
 do $$ begin perform public.log_events('x', '', '[]'); raise exception 'FAIL: mã máy ngắn'; exception when sqlstate 'P0001' then raise notice 'ok: chặn mã máy sai'; end $$;
-select 'config' as check, count(*) from public.app_config where key in ('publicPrayers', 'livePeers') and value = 'false'::jsonb;
+select 'config' as check, count(*) from public.app_config where key = 'livePeers' and value = 'false'::jsonb;
+-- lời nguyện luôn riêng tư (20261217)
+insert into public.prayers (temple_id, content) select id, 'Con xin nguyện bình an' from public.temples limit 1;
+do $$ begin
+  insert into public.prayers (temple_id, content, is_public) select id, 'công khai', true from public.temples limit 1;
+  raise exception 'FAIL: ghi được lời nguyện công khai';
+exception when check_violation then raise notice 'ok: không thể đặt lời nguyện công khai'; end $$;
+select 'prayers mine' as check, count(*) from public.prayers;
 -- vàng mã ngừng bán: mua bị chặn
 do $$ begin perform public.buy_item('vang-ma', 1); raise exception 'FAIL: vẫn bán vàng mã'; exception when sqlstate 'P0001' or sqlstate 'P0002' then raise notice 'ok: ngừng bán vàng mã'; end $$;
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
 select 'other sees saves' as check, count(*) from public.saves;
 do $$ begin if (select count(*) from public.saves) <> 0 then raise exception 'FAIL: thấy bản sao lưu người khác'; end if; end $$;
+do $$ begin if (select count(*) from public.prayers) <> 0 then raise exception 'FAIL: đọc được lời nguyện người khác'; end if; end $$;
+do $$ begin if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'prayers') then raise exception 'FAIL: lời nguyện còn phát realtime'; end if; end $$;
 reset role;
 do $$ begin if (select count(*) from public.app_events) <> 2 then raise exception 'FAIL: số sự kiện'; end if; end $$;

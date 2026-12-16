@@ -6,8 +6,6 @@ import { supabase } from './supabase';
  * Đọc đồng bộ từ bộ nhớ đệm; `refreshConfig()` tải bản mới ở nền.
  */
 export interface AppConfig {
-  /** Lời nguyện công khai (người khác đọc được). Tắt tới khi có ý kiến luật sư / giấy phép. */
-  publicPrayers: boolean;
   /** Thấy người chơi thật khác trong chùa (realtime). Tắt tới khi có giấy phép G1. */
   livePeers: boolean;
   /** Nhắc nghỉ sau ngần này phút chơi liên tục (0 = tắt). */
@@ -19,7 +17,6 @@ export interface AppConfig {
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
-  publicPrayers: false,
   livePeers: false,
   breakMinutes: 60,
   rewardedPerDay: 5,

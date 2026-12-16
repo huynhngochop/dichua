@@ -75,7 +75,8 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 
 ## Thương mại hoá, đo lường, tuân thủ
 
-- Cờ từ xa: bảng `app_config` + `src/lib/config.ts` (`publicPrayers`, `livePeers`, `breakMinutes`, `rewardedPerDay`, `disabledEvents`). Mặc định an toàn: lời nguyện riêng tư, tắt "người cùng viếng" (rủi ro phân loại G1 theo NĐ 147). Bật lại chỉ khi đã có kiểm duyệt + tư vấn pháp lý.
+- Lời nguyện **luôn riêng tư**, không có cờ bật công khai: RLS chỉ cho chủ xem, ràng buộc `prayers_private`, không phát realtime (migration 20261217). Không thêm tính năng cho người khác đọc lời nguyện.
+- Cờ từ xa: bảng `app_config` + `src/lib/config.ts` (`livePeers`, `breakMinutes`, `rewardedPerDay`, `disabledEvents`). Mặc định tắt "người cùng viếng" (rủi ro phân loại G1 theo NĐ 147); bật lại chỉ khi đã có tư vấn pháp lý.
 - Số liệu sử dụng: app gọi RPC `log_events` (ẩn danh theo mã máy, tắt được trong Quyền riêng tư) — `mobile/app/lib/telemetry.ts`. Không gửi tên, lời nguyện, vị trí. Xem số liệu qua view `stats_*` (chỉ service role).
 - Không hoá vàng mã (khuyến nghị GHPGVN): dùng án dâng sớ (`addPetitionAltar`, spot `'petition'`). `vang-ma` đã ngừng bán, hoàn Liên Hoa qua `RETIRED` trong catalog.
 - Nhiệm vụ ngày: 3 việc xoay vòng (`dailyQuests`), trần `DAILY_LIMIT` ở cả client lẫn `claim_quest`; chuỗi ngày mềm (`STREAK_GRACE_DAYS`); nhiệm vụ tuần `claim_weekly`. Sửa thưởng ⇒ sửa cả `quests.ts` và migration (test so khớp).

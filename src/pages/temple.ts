@@ -1,5 +1,4 @@
 import { addPrayer, getPrayers, getTemple, joinTemple, offer, recordVisit, templeStats } from '../lib/api';
-import { config } from '../lib/config';
 import { bell, chime, onSoundChange, soundOn, woodfish } from '../lib/audio';
 import { getUser } from '../lib/auth';
 import { claimDaily, donate, getAvatar, getInventory, onBalance, useItem, type Inventory } from '../lib/shop';
@@ -358,7 +357,6 @@ const temple: Page = async (el, { slug }) => {
       }
       if (kind === 'bell') scene.ringBell();
     },
-    onPrayer: (p) => prayerPanel.prepend(p),
     onDonation: (amount, mine) => {
       if (mine) return;
       scene.dropCoin();
@@ -390,13 +388,11 @@ const temple: Page = async (el, { slug }) => {
 function buildPrayerPanel(templeId: string) {
   const list = h('ul', { class: 'prayers__list' });
   const text = h('textarea', { maxlength: 280, rows: 3, placeholder: 'Con xin nguyện…', 'aria-label': 'Lời nguyện' });
-  const canPublic = config().publicPrayers;
-  const pub = h('input', { type: 'checkbox', checked: canPublic });
   const count = h('small', { class: 'muted' }, '0/280');
   text.addEventListener('input', () => (count.textContent = `${text.value.length}/280`));
   const form = h('form', { class: 'stack' },
     text,
-    h('div', { class: 'row row--between' }, canPublic ? h('label', { class: 'check' }, pub, ' Công khai') : h('small', { class: 'muted' }, 'Riêng tư — chỉ mình bạn xem lại được'), count),
+    h('div', { class: 'row row--between' }, h('small', { class: 'muted' }, 'Riêng tư — chỉ mình bạn xem lại được'), count),
     h('button', { class: 'btn btn--gold btn--block', type: 'submit' }, 'Gửi lời nguyện'),
   );
   const el = h('aside', { class: 'panel prayers', hidden: true },
@@ -411,8 +407,8 @@ function buildPrayerPanel(templeId: string) {
     e.preventDefault();
     if (!text.value.trim()) return;
     try {
-      const p = await addPrayer(templeId, text.value, pub.checked);
-      if (pub.checked) list.prepend(item(p));
+      const p = await addPrayer(templeId, text.value);
+      list.prepend(item(p));
       text.value = '';
       count.textContent = '0/280';
       toast('Lời nguyện đã được gửi. Nam mô A Di Đà Phật.');

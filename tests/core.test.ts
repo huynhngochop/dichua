@@ -121,10 +121,11 @@ test('mùa lễ: Tết, Phật Đản, Vu Lan đúng ngày âm; tắt từ xa đ
 
 test('cấu hình từ xa: mặc định an toàn, bỏ khoá lạ / sai kiểu', async () => {
   const { mergeConfig, DEFAULT_CONFIG } = await import('../src/lib/config.ts');
-  assert.equal(DEFAULT_CONFIG.publicPrayers, false);
+  assert.ok(!('publicPrayers' in DEFAULT_CONFIG), 'lời nguyện luôn riêng tư — không có cờ bật công khai');
   assert.equal(DEFAULT_CONFIG.livePeers, false);
-  const c = mergeConfig([{ key: 'publicPrayers', value: true }, { key: 'breakMinutes', value: '9' }, { key: 'evil', value: 1 }, { key: 'disabledEvents', value: ['tet'] }]);
-  assert.equal(c.publicPrayers, true);
+  const c = mergeConfig([{ key: 'livePeers', value: true }, { key: 'publicPrayers', value: true }, { key: 'breakMinutes', value: '9' }, { key: 'evil', value: 1 }, { key: 'disabledEvents', value: ['tet'] }]);
+  assert.equal(c.livePeers, true);
+  assert.ok(!('publicPrayers' in c), 'cờ cũ từ server bị bỏ qua');
   assert.equal(c.breakMinutes, 60, 'sai kiểu giữ mặc định');
   assert.deepEqual(c.disabledEvents, ['tet']);
   assert.ok(!('evil' in c));

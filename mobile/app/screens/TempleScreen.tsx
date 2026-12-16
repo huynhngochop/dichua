@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Share, Vibration, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { BackHandler, Share, Vibration, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { createTempleScene, HALL_VIEWS, type ChorePhase, type PlayerAct, type TempleScene, type ViewName } from '../../../src/three/templeScene';
 import { getAvatar, getInventory, donate, useItem, type Inventory } from '../../../src/lib/shop';
@@ -198,7 +198,6 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
           }
           toast(`Một Phật tử vừa ${OFFER_TEXT[kind]}`);
         },
-        onPrayer: (pr) => toast(`${pr.display_name} vừa gửi lời nguyện`),
         onDonation: (_amount, mine) => !mine && scene.dropCoin(),
         onPeer: (id, _name, look) => scene.addPeer(id, look),
         onPeerLeave: (id) => scene.removePeer(id),
@@ -943,11 +942,9 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
   );
 }
 
-/** Viết lời nguyện + xem lại (riêng tư theo mặc định; công khai chỉ khi cờ từ xa bật). Nội dung người dùng chỉ hiển thị dạng chữ. */
+/** Viết lời nguyện + xem lại — luôn riêng tư (chỉ mình người viết đọc được). Nội dung người dùng chỉ hiển thị dạng chữ. */
 function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose: () => void; temple: Temple; bottom: number }) {
   const [text, setText] = useState('');
-  const canPublic = config().publicPrayers;
-  const [pub, setPub] = useState(canPublic);
   const [list, setList] = useState<Prayer[]>([]);
   const [sent, setSent] = useState('');
   useEffect(() => {
@@ -955,7 +952,7 @@ function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose
   }, [open]);
   const send = async () => {
     try {
-      const p = await addPrayer(temple.id, text, pub);
+      const p = await addPrayer(temple.id, text);
       setList((l) => [p, ...l]);
       logMerit('Gửi lời nguyện');
       setSent(text.trim());
@@ -969,8 +966,7 @@ function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose
     <Sheet open={open} onClose={onClose} title="Lời nguyện" bottom={bottom}>
       <TextInput value={text} onChangeText={setText} placeholder="Con xin nguyện…" placeholderTextColor="#8a7760" multiline maxLength={280} style={s.prayer} accessibilityLabel="Nội dung lời nguyện" />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8 }}>
-        {canPublic ? <Switch value={pub} onValueChange={setPub} trackColor={{ true: C.gold }} accessibilityLabel="Công khai lời nguyện" /> : null}
-        <Text style={[k.muted, { flex: 1 }]}>{canPublic && pub ? 'Công khai (mọi người viếng chùa đều thấy)' : 'Riêng tư — chỉ mình bạn xem lại được'}</Text>
+        <Text style={[k.muted, { flex: 1 }]}>🔒 Riêng tư — chỉ mình bạn xem lại được</Text>
         <Btn label="Gửi" small onPress={() => void send()} disabled={!text.trim()} />
       </View>
       {sent ? (

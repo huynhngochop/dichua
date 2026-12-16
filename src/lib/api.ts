@@ -115,25 +115,25 @@ export async function offer(templeId: string, kind: OfferingKind): Promise<void>
 }
 
 /**
- * Lời nguyện để hiển thị. Cờ `publicPrayers` tắt (mặc định) ⇒ chỉ lời nguyện của chính mình
- * (không cho người lạ đọc ⇒ không thành tương tác nhiều người qua máy chủ; xem src/lib/config.ts).
+ * Lời nguyện luôn riêng tư: chỉ chủ lời nguyện đọc lại được. Server chặn cứng
+ * (RLS chỉ cho xem của mình, ràng buộc prayers_private, không phát realtime) — migration 20261217.
  */
 export async function getPrayers(templeId: string, limit = 30): Promise<Prayer[]> {
-  const pub = config().publicPrayers;
   if (isDemo) return demo().prayers.filter((p) => p.temple_id === templeId).slice(0, limit);
   const me = getUser();
-  if (!pub && !me) return [];
-  let q = supabase!.from('prayers').select('id,temple_id,display_name,content,created_at').eq('temple_id', templeId);
-  q = pub ? q.eq('is_public', true) : q.eq('user_id', me!.id);
-  const { data, error } = await q
+  if (!me) return [];
+  const { data, error } = await supabase!
+    .from('prayers')
+    .select('id,temple_id,display_name,content,created_at')
+    .eq('temple_id', templeId)
+    .eq('user_id', me.id)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) throw error;
   return data as Prayer[];
 }
 
-export async function addPrayer(templeId: string, content: string, isPublic: boolean): Promise<Prayer> {
-  if (!config().publicPrayers) isPublic = false;
+export async function addPrayer(templeId: string, content: string): Promise<Prayer> {
   const name = (getUser()?.name ?? 'Phật tử').slice(0, 40);
   const text = content.trim().slice(0, 280);
   if (isDemo) {
@@ -146,7 +146,7 @@ export async function addPrayer(templeId: string, content: string, isPublic: boo
   }
   const { data, error } = await supabase!
     .from('prayers')
-    .insert({ temple_id: templeId, content: text, display_name: name, is_public: isPublic })
+    .insert({ temple_id: templeId, content: text, display_name: name, is_public: false })
     .select('id,temple_id,display_name,content,created_at')
     .single();
   if (error) throw error;
@@ -173,7 +173,6 @@ export interface PeerState {
 export interface LiveHandlers {
   onPresence(count: number): void;
   onOffering(kind: OfferingKind, mine: boolean): void;
-  onPrayer(p: Prayer): void;
   onDonation?(amount: number, mine: boolean): void;
   /** Người chơi khác vào / đổi nhân vật. */
   onPeer?(id: string, name: string, avatar: unknown): void;
@@ -222,10 +221,6 @@ export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = 
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'offerings', filter: `temple_id=eq.${templeId}` }, (p) => {
       const row = p.new as { kind: OfferingKind; user_id: string };
       h.onOffering(row.kind, row.user_id === me?.id);
-    })
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'prayers', filter: `temple_id=eq.${templeId}` }, (p) => {
-      const row = p.new as Prayer & { is_public: boolean; user_id: string };
-      if (row.is_public && row.user_id !== me?.id) h.onPrayer(row);
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'donations', filter: `temple_id=eq.${templeId}` }, (p) => {
       const row = p.new as { amount: number; user_id: string };
