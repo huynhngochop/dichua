@@ -6,6 +6,7 @@ import { claimQuest, claimWeekly, getQuestState, getWeeklyState, today, type Wee
 import { track } from '../lib/telemetry';
 import { errText, toast, useBalance, useDoneToday } from '../state';
 import { C } from '../theme';
+import { refreshWidget } from '../widget/widget';
 import { Balance, Btn, Card, Header, Section, k } from '../ui/kit';
 
 const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -24,6 +25,7 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
       .then((q) => {
         setClaimed(q.claimed);
         setStreak({ cur: q.streak, best: q.best });
+        refreshWidget(q.streak);
       })
       .catch(() => {});
     void getWeeklyState().then(setWeekly).catch(() => {});
@@ -38,6 +40,7 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
       setStreak({ cur: r.streak, best: r.best });
       toast(r.bonus ? `+${r.reward} Liên Hoa · thưởng chuỗi ${r.streak} ngày +${r.bonus}` : `+${r.reward} Liên Hoa`);
       track('quest_claim', { id, streak: r.streak });
+      refreshWidget(r.streak);
       void getWeeklyState().then(setWeekly).catch(() => {});
     } catch (e) {
       toast(errText(e));

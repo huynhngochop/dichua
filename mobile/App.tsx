@@ -36,6 +36,7 @@ import { setActionSink } from '../src/lib/progress';
 import { BreakReminder } from './app/ui/BreakReminder';
 import { PrivacyScreen } from './app/screens/PrivacyScreen';
 import { HermitageScreen } from './app/screens/HermitageScreen';
+import { refreshWidget } from './app/widget/widget';
 
 // Texture dựng bằng code (ngói, gỗ, hoành phi) vẽ bằng Skia thay cho <canvas> của web.
 setSurfaceFactory(skiaSurfaceFactory);
@@ -130,7 +131,7 @@ function Root() {
         void ensureDefaultOutfit();
       }
     });
-    const sub = AppState.addEventListener('change', (st) => st !== 'active' && flushStorage());
+    const sub = AppState.addEventListener('change', (st) => st !== 'active' && (flushStorage(), refreshWidget()));
     return () => {
       sub.remove();
       off();

@@ -24,6 +24,24 @@
         {
           "color": "#e0b158"
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "DiChua",
+              "label": "Đi Chùa",
+              "description": "Âm lịch, ngày rằm sắp tới và việc lành hôm nay",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            }
+          ]
+        }
       ]
     ]
   }
