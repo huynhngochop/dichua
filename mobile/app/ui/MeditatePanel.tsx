@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { addMeditation } from '../../../src/lib/progress';
+import { MEDITATION_COURSE } from '../../../src/data/practice';
+import { completeCourseDay, courseState } from '../../../src/lib/practice';
 import { sfx } from '../audio/sound';
 import { toast } from '../state';
 import { C } from '../theme';
@@ -21,7 +23,10 @@ const KEEP = 'dichua-meditate';
  * chọn thời gian, bắt đầu / kết thúc, nhịp thở và đồng hồ. Màn hình giữ sáng khi đang thiền.
  */
 export function MeditatePanel({ onClose, onRunning }: { onClose: () => void; onRunning?: (on: boolean) => void }) {
-  const [min, setMin] = useState(5);
+  // Lộ trình thiền 7 ngày cho người mới: mặc định bài hôm nay (chưa xong lộ trình và hôm nay chưa thiền bài này)
+  const [course] = useState(() => courseState());
+  const lesson = !course.finished && !course.todayDone ? MEDITATION_COURSE[course.index] : null;
+  const [min, setMin] = useState(lesson?.minutes ?? 5);
   const [running, setRunning] = useState(false);
   const [left, setLeft] = useState(5 * 60);
   const [phase, setPhase] = useState(0);
@@ -65,11 +70,14 @@ export function MeditatePanel({ onClose, onRunning }: { onClose: () => void; onR
 
   function end(complete: boolean): void {
     if (!started.current) return;
-    const total = addMeditation((Date.now() - started.current) / 1000);
+    const sec = (Date.now() - started.current) / 1000;
+    const total = addMeditation(sec);
+    const advanced = complete && lesson && completeCourseDay(sec / 60);
     started.current = 0;
     setRunning(false);
     sfx.bell();
-    if (complete) toast(total >= 300 ? 'Viên mãn buổi thiền. Nhiệm vụ thiền đã hoàn thành.' : 'Viên mãn buổi thiền.');
+    if (advanced) toast(course.index + 1 >= MEDITATION_COURSE.length ? 'Viên mãn lộ trình thiền 7 ngày. Tùy hỷ!' : `Xong ngày ${course.index + 1} lộ trình thiền. Mai gặp lại ở bài kế tiếp.`);
+    else if (complete) toast(total >= 300 ? 'Viên mãn buổi thiền. Nhiệm vụ thiền đã hoàn thành.' : 'Viên mãn buổi thiền.');
   }
 
   const start = () => {
@@ -99,8 +107,15 @@ export function MeditatePanel({ onClose, onRunning }: { onClose: () => void; onR
         </View>
       ) : (
         <>
+          {lesson ? (
+            <Pressable onPress={() => setMin(lesson.minutes)} style={[s.lesson, min === lesson.minutes && { borderColor: C.gold }]} accessibilityRole="button" accessibilityLabel={`Lộ trình 7 ngày, ngày ${course.index + 1}: ${lesson.title}, ${lesson.minutes} phút`}>
+              <Text style={s.lessonK}>{`Lộ trình 7 ngày · ngày ${course.index + 1}/${MEDITATION_COURSE.length} · ${lesson.minutes} phút`}</Text>
+              <Text style={s.lessonT}>{lesson.title}</Text>
+              <Text style={k.muted}>{lesson.focus}</Text>
+            </Pressable>
+          ) : null}
           <View style={s.chips}>
-            {MINUTES.map((m) => <Chip key={m} label={`${m} phút`} on={min === m} onPress={() => setMin(m)} />)}
+            {(lesson && !MINUTES.includes(lesson.minutes) ? [lesson.minutes, ...MINUTES] : MINUTES).map((m) => <Chip key={m} label={`${m} phút`} on={min === m} onPress={() => setMin(m)} />)}
           </View>
           <Text style={k.muted}>Nhạc thiền theo tông đang phát trong chánh điện; tắt bằng nút ♪ ở trên.</Text>
           <Btn label="Bắt đầu thiền" onPress={start} style={{ marginTop: 6 }} />
@@ -116,6 +131,9 @@ const s = StyleSheet.create({
   title: { flex: 1, color: C.gold, fontSize: 16, fontWeight: '700' },
   close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  lesson: { padding: 10, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, gap: 3 },
+  lessonK: { color: C.muted, fontSize: 11.5, fontWeight: '700' },
+  lessonT: { color: C.gold, fontSize: 15, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   orbBox: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
   orb: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#e0b15840', borderWidth: 2, borderColor: C.gold },

@@ -4,10 +4,12 @@ import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { ritualsFor, type Ritual } from '../../../src/data/rituals';
 import { recordingsFor, type Recording } from '../../../src/data/recordings';
 import { markDone } from '../../../src/lib/progress';
+import { cancelRetreat, chantCounts, noteChant, retreatState, startRetreat } from '../../../src/lib/practice';
+import { RETREAT_DAYS } from '../../../src/data/practice';
 import { sfx } from '../audio/sound';
 import { toast } from '../state';
 import { C, TOUCH } from '../theme';
-import { Btn, k } from './kit';
+import { Btn, Chip, k } from './kit';
 
 /**
  * Tụng kinh trong một bảng (popup nửa màn hình dưới trong chùa, hoặc cả màn ở lối tắt):
@@ -20,6 +22,7 @@ export function ChantPanel({ sect, onClose, style, title = 'Tụng kinh' }: { se
   const rituals = ritualsFor(sect);
   const recs = recordingsFor(sect);
   const [pick, setPick] = useState<{ ritual: Ritual } | { rec: Recording } | null>(null);
+  const counts = useMemo(() => chantCounts(), [pick]);
   const back = () => (pick ? setPick(null) : onClose());
   const heading = !pick ? title : 'ritual' in pick ? pick.ritual.name : pick.rec.title;
 
@@ -34,10 +37,11 @@ export function ChantPanel({ sect, onClose, style, title = 'Tụng kinh' }: { se
       {!pick ? (
         <ScrollView contentContainerStyle={{ padding: 12, gap: 8 }}>
           <Text style={s.group}>Tự tụng với chuông mõ</Text>
+          <RetreatBox rituals={rituals} />
           {rituals.map((r) => (
-            <Pressable key={r.id} onPress={() => setPick({ ritual: r })} style={s.item} accessibilityRole="button" accessibilityLabel={`Tụng ${r.name}`}>
+            <Pressable key={r.id} onPress={() => setPick({ ritual: r })} style={s.item} accessibilityRole="button" accessibilityLabel={`Tụng ${r.name}${counts[r.id] ? `, đã tụng ${counts[r.id]} lần` : ''}`}>
               <Text style={s.itemT}>{r.name}</Text>
-              <Text style={k.muted} numberOfLines={2}>{`${r.desc}${r.bpm ? ` · nhịp ${r.bpm}/phút` : ''}`}</Text>
+              <Text style={k.muted} numberOfLines={2}>{`${r.desc}${r.bpm ? ` · nhịp ${r.bpm}/phút` : ''}${counts[r.id] ? ` · đã tụng ${counts[r.id]} lần` : ''}`}</Text>
             </Pressable>
           ))}
           {recs.length ? <Text style={[s.group, { marginTop: 8 }]}>Tụng theo bản ghi (cần mạng)</Text> : null}
@@ -101,7 +105,9 @@ function SelfChant({ r }: { r: Ritual }) {
         setLine(st.line);
         setSyl(0);
         markDone('chant');
-        toast('Viên mãn một thời tụng. Công đức hồi hướng.');
+        const n = noteChant(r.id);
+        const rt = retreatState();
+        toast(rt && rt.ritual === r.id && !rt.broken ? `Viên mãn thời tụng thứ ${n}. Khoá tụng ${rt.done.length}/${rt.days} ngày.` : `Viên mãn thời tụng thứ ${n} bài này. Công đức hồi hướng.`);
         return false;
       }
     }
@@ -285,3 +291,41 @@ const s = StyleSheet.create({
   track: { height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden' },
   fill: { height: 6, backgroundColor: C.gold },
 });
+
+/** Khoá tụng: phát nguyện tụng một bài liên tục 7 / 21 / 49 ngày; lỡ 1 ngày thì báo gián đoạn, phát nguyện lại được. */
+function RetreatBox({ rituals }: { rituals: Ritual[] }) {
+  const [rt, setRt] = useState(() => retreatState());
+  const [choosing, setChoosing] = useState(false);
+  const [ritual, setRitual] = useState<Ritual | null>(null);
+  if (rt && !choosing) {
+    return (
+      <View style={[s.item, { borderColor: rt.broken ? C.line : C.gold }]}>
+        <Text style={s.itemT}>{`Khoá tụng ${rt.days} ngày · ${rt.name}`}</Text>
+        <Text style={k.muted}>
+          {rt.finished ? `Viên mãn ${rt.days} ngày. Tùy hỷ công đức!` : rt.broken ? 'Khoá tụng đã gián đoạn (lỡ một ngày). Bạn có thể phát nguyện lại.' : `Ngày ${rt.day}/${rt.days} · đã tụng ${rt.done.length} ngày`}
+        </Text>
+        {rt.finished || rt.broken ? (
+          <Btn label="Phát nguyện khoá mới" small kind="ghost" onPress={() => { cancelRetreat(); setRt(null); setChoosing(true); }} />
+        ) : (
+          <Btn label="Dừng khoá tụng" small kind="ghost" onPress={() => { cancelRetreat(); setRt(null); }} />
+        )}
+      </View>
+    );
+  }
+  if (!choosing) return <Btn label="Phát nguyện khoá tụng 7 / 21 / 49 ngày" small kind="ghost" onPress={() => setChoosing(true)} />;
+  return (
+    <View style={[s.item, { gap: 8 }]}>
+      <Text style={s.itemT}>Chọn bài cho khoá tụng</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {rituals.map((r) => (
+          <Chip key={r.id} label={r.name} on={ritual?.id === r.id} onPress={() => setRitual(r)} />
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {RETREAT_DAYS.map((d) => (
+          <Chip key={d} label={`${d} ngày`} on={false} onPress={() => { if (!ritual) return toast('Chọn bài kinh trước'); setRt(retreatState() ?? { ...startRetreat(ritual.id, ritual.name, d), day: 1, broken: false, finished: false }); setChoosing(false); toast(`Đã phát nguyện khoá tụng ${d} ngày`); }} />
+        ))}
+      </View>
+    </View>
+  );
+}
