@@ -37,6 +37,7 @@ import { BreakReminder } from './app/ui/BreakReminder';
 import { PrivacyScreen } from './app/screens/PrivacyScreen';
 import { HermitageScreen } from './app/screens/HermitageScreen';
 import { refreshWidget } from './app/widget/widget';
+import { startBilling } from './app/lib/billing';
 
 // Texture dựng bằng code (ngói, gỗ, hoành phi) vẽ bằng Skia thay cho <canvas> của web.
 setSurfaceFactory(skiaSurfaceFactory);
@@ -48,6 +49,7 @@ startTelemetry();
 setActionSink((id) => track('action', { id }));
 void refreshConfig();
 setTimeout(() => void reschedule(), 3000); // nhắc rằm / mùng một: lên lịch lại 60 ngày tới
+setTimeout(() => void startBilling(), 4000); // khôi phục quyền lợi đã mua (không chặn lúc mở app)
 
 type Overlay =
   | { kind: 'temple'; temple: Temple; sect: Sect }

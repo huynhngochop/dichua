@@ -4,6 +4,8 @@ name: Android APK
 # Secrets tuỳ chọn (Settings → Secrets → Actions):
 #   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY  — dùng chung tài khoản với web (trống ⇒ chạy cục bộ)
 #   ADMOB_ANDROID_APP_ID, EXPO_PUBLIC_ADMOB_BANNER_ANDROID  — quảng cáo thật (trống ⇒ mã thử của Google)
+#   EXPO_PUBLIC_ADMOB_REWARDED_ANDROID  — quảng cáo có thưởng thật (trống ⇒ mã thử)
+#   EXPO_PUBLIC_IAP_REMOVE_ADS, EXPO_PUBLIC_IAP_MEMBER  — mã sản phẩm Play Console (trống ⇒ ẩn mục mua)
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD — ký bản phát hành
 #   (trống ⇒ ký bằng khoá debug: cài thử được, không đưa lên Google Play được)
 
@@ -32,6 +34,9 @@ jobs:
       EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
       ADMOB_ANDROID_APP_ID: ${{ secrets.ADMOB_ANDROID_APP_ID }}
       EXPO_PUBLIC_ADMOB_BANNER_ANDROID: ${{ secrets.EXPO_PUBLIC_ADMOB_BANNER_ANDROID }}
+      EXPO_PUBLIC_ADMOB_REWARDED_ANDROID: ${{ secrets.EXPO_PUBLIC_ADMOB_REWARDED_ANDROID }}
+      EXPO_PUBLIC_IAP_REMOVE_ADS: ${{ secrets.EXPO_PUBLIC_IAP_REMOVE_ADS }}
+      EXPO_PUBLIC_IAP_MEMBER: ${{ secrets.EXPO_PUBLIC_IAP_MEMBER }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -3,7 +3,10 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { activeEvent } from '../../../src/data/events';
 import { config } from '../../../src/lib/config';
 import { CATALOG, CATEGORY_LABEL, type CatalogItem, type ItemCategory } from '../../../src/data/catalog';
-import { buy, getInventory, getShop, type Inventory } from '../../../src/lib/shop';
+import { AD_REWARD, adRewardsLeft, buy, claimAdReward, getInventory, getShop, type Inventory } from '../../../src/lib/shop';
+import { loadProducts, purchase, restore, useEntitlements, type StoreProduct } from '../lib/billing';
+import { track } from '../lib/telemetry';
+import { showRewarded } from '../ui/AdBanner';
 import { errText, toast, useBalance } from '../state';
 import { C } from '../theme';
 import { Balance, Btn, Chip, ChipRow, Header, k } from '../ui/kit';
@@ -20,10 +23,41 @@ export function ShopScreen({ top, initial, onClose, bottom = 0 }: { top: number;
   const [busy, setBusy] = useState<string | null>(null);
   const [bought, setBought] = useState<string | null>(null);
 
+  const ent = useEntitlements();
+  const [adsLeft, setAdsLeft] = useState(0);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
   useEffect(() => {
     void getShop().then(setItems).catch(() => {});
     void getInventory().then(setInv).catch(() => {});
+    void adRewardsLeft().then(setAdsLeft).catch(() => {});
+    void loadProducts().then(setProducts).catch(() => {});
   }, []);
+
+  const watchAd = async () => {
+    setBusy('ad');
+    try {
+      track('rewarded_start');
+      if (!(await showRewarded())) {
+        toast('Chưa xem hết quảng cáo — chưa nhận được quà');
+        return;
+      }
+      const r = await claimAdReward();
+      setAdsLeft(r.left);
+      toast(`+${AD_REWARD} Liên Hoa · cảm ơn bạn đã ủng hộ`);
+      track('rewarded_done', { left: r.left });
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const buyStore = async (p: StoreProduct) => {
+    try {
+      await purchase(p);
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
 
   // Vật phẩm theo mùa lễ chỉ bán trong dịp lễ (món đã mua vẫn hiện để biết đang có)
   const season = useMemo(() => activeEvent(new Date(), config().disabledEvents)?.id ?? null, []);
@@ -54,6 +88,38 @@ export function ShopScreen({ top, initial, onClose, bottom = 0 }: { top: number;
       </ChipRow>
       <FlatList
         data={list}
+        ListHeaderComponent={
+          <View style={{ gap: 10 }}>
+            {adsLeft > 0 && !ent.member ? (
+              <View style={s.row}>
+                <Text style={{ fontSize: 26 }} accessibilityElementsHidden>🎬</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.t}>{`Xem quảng cáo nhận ${AD_REWARD} Liên Hoa`}</Text>
+                  <Text style={k.muted}>{`Còn ${adsLeft} lượt hôm nay · tự nguyện, không bắt buộc`}</Text>
+                </View>
+                <Btn label="Xem" small kind="ghost" onPress={() => void watchAd()} disabled={busy !== null} />
+              </View>
+            ) : null}
+            {products.length ? (
+              <View style={[s.row, { flexDirection: 'column', alignItems: 'stretch' }]}>
+                <Text style={s.t}>Ủng hộ Đi Chùa</Text>
+                {products.map((p) => {
+                  const has = p.kind === 'subs' ? ent.member : ent.noAds;
+                  return (
+                    <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.t}>{p.kind === 'subs' ? 'Hội viên Tịnh Tâm' : 'Gỡ quảng cáo'}</Text>
+                        <Text style={k.muted}>{p.kind === 'subs' ? 'Không quảng cáo, huy hiệu người ủng hộ · huỷ bất cứ lúc nào' : 'Mua một lần, không còn quảng cáo'}</Text>
+                      </View>
+                      {has ? <Text style={s.own}>Đã có</Text> : <Btn label={p.price} small onPress={() => void buyStore(p)} />}
+                    </View>
+                  );
+                })}
+                <Btn label="Khôi phục giao dịch" small kind="ghost" onPress={() => void restore().then((e) => toast(e.noAds || e.member ? 'Đã khôi phục' : 'Không có giao dịch nào'))} />
+              </View>
+            ) : null}
+          </View>
+        }
         keyExtractor={(x) => x.id}
         contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: onClose && bought ? 96 : 16 }}
         renderItem={({ item }) => {
