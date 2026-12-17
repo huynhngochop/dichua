@@ -1,10 +1,13 @@
-import { ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { C } from '../theme';
 import { AdBanner } from '../ui/AdBanner';
 import { Card, Header, Section, k } from '../ui/kit';
 import { deviceId, setTelemetry, telemetryOn } from '../lib/telemetry';
 import { Btn } from '../ui/kit';
 import { useState } from 'react';
+
+/** Trang chính sách công khai (khai trong Play Console) — đăng bởi .github/workflows/pages.yml. */
+export const POLICY_URL = 'https://huynhngochop.github.io/dichua/privacy.html';
 import { isDemo } from '../../../src/lib/supabase';
 
 /**
@@ -21,7 +24,7 @@ export function PrivacyScreen({ onClose, insets }: { onClose: () => void; insets
           <Section title="Bản chạy trên máy">
             <Card style={{ marginHorizontal: 16, gap: 6 }}>
               <Text style={k.body}>Bản này chưa kết nối máy chủ: điểm, đồ đã mua, lời nguyện, sổ công đức chỉ lưu trên máy này và không gửi đi đâu.</Text>
-              <Text style={k.muted}>Gỡ app hoặc xoá dữ liệu app sẽ mất tiến độ. Riêng quảng cáo Google AdMob vẫn dùng mạng theo chính sách của Google.</Text>
+              <Text style={k.muted}>Android có thể tự sao lưu dữ liệu app vào tài khoản Google của bạn (Sao lưu của Google) để khôi phục khi đổi máy. Riêng quảng cáo Google AdMob vẫn dùng mạng theo chính sách của Google.</Text>
             </Card>
           </Section>
         ) : null}
@@ -62,6 +65,9 @@ export function PrivacyScreen({ onClose, insets }: { onClose: () => void; insets
             )}
           </Card>
         </Section>
+        <View style={{ paddingHorizontal: 16, marginTop: 8 }}>
+          <Btn label="Đọc chính sách đầy đủ" kind="ghost" onPress={() => void Linking.openURL(POLICY_URL).catch(() => {})} />
+        </View>
       </ScrollView>
       <AdBanner bottomInset={insets.bottom} />
     </View>
