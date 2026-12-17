@@ -12,6 +12,8 @@ module.exports = ({ config }) => ({
   icon: './assets/icon.png',
   android: {
     ...config.android,
+    // Play từ chối gói có versionCode không lớn hơn bản trước ⇒ CI đặt theo số lần build
+    versionCode: Number(process.env.ANDROID_VERSION_CODE) || 1,
     adaptiveIcon: { foregroundImage: './assets/adaptive-fg.png', backgroundColor: BG },
   },
   plugins: [

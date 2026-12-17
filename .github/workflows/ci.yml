@@ -13,8 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Repo chưa có package-lock.json ⇒ npm ci không chạy được; dùng npm install
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
       - name: Ngân sách dung lượng
@@ -31,9 +30,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
-      - name: Khớp phiên bản thư viện với Expo SDK
-        run: npx expo install --fix
+      - run: npm ci --no-audit --no-fund
+      - name: Phiên bản thư viện khớp Expo SDK (chỉ kiểm, không tự sửa)
+        run: npx expo install --check
       - run: npx tsc --noEmit
       - name: Phiên bản gói Expo (để dò lệch phiên bản)
         run: npm ls expo expo-asset expo-audio expo-file-system expo-keep-awake --depth=2 || true

@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - name: Chromium cho bài chụp (không ghi vào package.json)
         run: npm install --no-save --no-audit --no-fund playwright@1.66.0 && npx playwright install --with-deps chromium
       - name: Chụp

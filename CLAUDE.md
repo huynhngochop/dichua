@@ -11,6 +11,8 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 - `node scripts/gen-demo.mjs` — sinh lại `src/data/demo.ts` sau khi sửa `supabase/seed.sql`
 - `node --experimental-strip-types scripts/gen-shop-seed.mjs` — sinh lại `supabase/seed_shop.sql` sau khi sửa `src/data/catalog.ts`
 - CI job `database` chạy migration + seed + `supabase/tests/rpc_test.sql` trên Postgres thật
+- Phụ thuộc khoá bằng `package-lock.json` (gốc + `mobile/`), CI dùng `npm ci`. Thêm/đổi thư viện ⇒ chạy `npm install` để cập nhật lock rồi commit cả lock. App: CI chỉ `expo install --check`, không tự sửa phiên bản.
+- Bản release Android: R8 + shrinkResources (`scripts/android-release-props.mjs`), luật giữ lớp ở `mobile/proguard-extra.pro`; CI ra cả APK (cài thử) và AAB (Google Play), `versionCode` = số lần chạy workflow.
 
 ## Hiệu năng là bắt buộc (áp dụng cho mọi thay đổi)
 
