@@ -84,7 +84,7 @@ if alive; then
   shot 03-cua-hang
   step "Về tab Chùa (bản đồ)" "tap_ui '^Chùa[|]'" 4
   shot 03b-ban-do
-  step "Chạm chùa trên bản đồ" "tap_ui '[|]Chùa Vĩnh Nghiêm, '" 2
+  step "Chạm chùa trên bản đồ" "tap_ui '[|]Chùa Hoa Đăng, '" 2
   shot 03c-the-chua
   step "Vào chùa" "tap_ui '^Vào chùa'" 3
   step "Hướng dẫn lần đầu: Tiếp" "tap_ui '^Tiếp' 90" 2

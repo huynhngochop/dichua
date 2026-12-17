@@ -61,7 +61,7 @@ function count(root: THREE.Object3D) {
   return { draws, tris: Math.round(tris / 1000) + 'k' };
 }
 
-const temples = ['vinh-nghiem', 'thien-mu', 'mot-cot'];
+const temples = ['hoa-dang', 'tinh-giang', 'lien-tri'];
 const rows: Record<string, unknown>[] = [];
 for (const slug of temples) {
   const t = DEMO_TEMPLES.find((x) => x.slug === slug)!;

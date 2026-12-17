@@ -26,8 +26,8 @@ const SHOTS = [
   ['08-cam-hoa', 'view=hall&env=0&q=low&act=hold&wait=420', phone],
   ['09-quy-lay', 'view=hall&zoom=0.6&env=0&q=low&act=kneel&wait=420', phone],
   ['10-quan-am-dt', 'view=guanyin&zoom=0.5&env=0&q=low', phone],
-  ['11-thien-mu-dt', 'slug=thien-mu&view=inside&zoom=0.62&env=0&q=low', phone],
-  ['12-ky-vien-dt', 'slug=ky-vien&view=inside&zoom=0.62&env=0&q=low', phone],
+  ['11-tinh-giang-dt', 'slug=tinh-giang&view=inside&zoom=0.62&env=0&q=low', phone],
+  ['12-ky-vien-dt', 'slug=tuong-an&view=inside&zoom=0.62&env=0&q=low', phone],
 ];
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

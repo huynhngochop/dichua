@@ -5,13 +5,13 @@ import { createRng, fbm, hashString, makeNoise2D } from '../src/lib/rng.ts';
 import { resolveStyle, STYLES } from '../src/three/styles.ts';
 
 test('rng: cùng seed ⇒ cùng dãy số (bố cục chùa ổn định giữa các lần vào)', () => {
-  const a = createRng('bai-dinh');
-  const b = createRng('bai-dinh');
+  const a = createRng('van-son');
+  const b = createRng('van-son');
   const xs = Array.from({ length: 50 }, () => a());
   const ys = Array.from({ length: 50 }, () => b());
   assert.deepEqual(xs, ys);
   assert.ok(xs.every((x) => x >= 0 && x < 1));
-  assert.notDeepEqual(xs, Array.from({ length: 50 }, createRng('thien-mu')));
+  assert.notDeepEqual(xs, Array.from({ length: 50 }, createRng('tinh-giang')));
 });
 
 test('rng: int/range/pick nằm trong khoảng', () => {

@@ -2,7 +2,7 @@
  * Phòng thử hình (chỉ chạy bằng `vite` dev, không vào bản build): CI mở trang này bằng Chromium không màn hình,
  * chụp tượng / tư thế người ở các góc cố định ⇒ xem được thay đổi hình ảnh trong vài phút, không cần máy ảo Android.
  *
- *   /lab.html?mode=temple&slug=vinh-nghiem&view=inside&zoom=0.6&env=0&q=low
+ *   /lab.html?mode=temple&slug=hoa-dang&view=inside&zoom=0.6&env=0&q=low
  *   /lab.html?mode=poses&env=0
  *
  * `env=0` bỏ bản đồ phản chiếu (giống điện thoại), `q=low` mức đồ hoạ thấp. Xong thì đặt `window.__ready = true`.
@@ -41,7 +41,7 @@ const frames = (n: number) =>
 
 async function temple(): Promise<void> {
   const { createTempleScene } = await import('../three/templeScene');
-  const t = DEMO_TEMPLES.find((x) => x.slug === (q.get('slug') ?? 'vinh-nghiem')) ?? DEMO_TEMPLES[0];
+  const t = DEMO_TEMPLES.find((x) => x.slug === (q.get('slug') ?? 'hoa-dang')) ?? DEMO_TEMPLES[0];
   const sect = DEMO_SECTS.find((s) => s.id === t.sect_id) ?? DEMO_SECTS[0];
   const view = (q.get('view') ?? 'inside') as Parameters<typeof createTempleScene>[2] & string;
   const scene = await createTempleScene(engine, { ...t, style: sect.style }, view, { player: DEFAULT_AVATAR, hour: num('hour', 10) });

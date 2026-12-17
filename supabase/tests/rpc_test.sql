@@ -22,20 +22,20 @@ do $$ begin perform public.buy_item('ao-lam', 1); raise exception 'FAIL: mua đ�
 do $$ begin perform public.buy_item('chuoi-tram-huong', 1); raise exception 'FAIL: âm ví'; exception when sqlstate 'P0001' then raise notice 'ok: không đủ điểm'; end $$;
 
 -- Dâng hoa: còn 2, tạo offering 'flower'
-select 'use lotus' as check, public.use_item('hoa-sen', (select id from public.temples where slug = 'bai-dinh'));
+select 'use lotus' as check, public.use_item('hoa-sen', (select id from public.temples where slug = 'van-son'));
 select 'offerings' as check, kind, count(*) from public.offerings group by kind;
 
 -- Phước sương 50 ⇒ ví 170; tổng của chùa 50
-select 'donate' as check, public.donate((select id from public.temples where slug = 'bai-dinh'), 50);
-do $$ begin perform public.donate((select id from public.temples where slug = 'bai-dinh'), 999999); raise exception 'FAIL'; exception when sqlstate 'P0001' then raise notice 'ok: chặn số điểm quá lớn'; end $$;
+select 'donate' as check, public.donate((select id from public.temples where slug = 'van-son'), 50);
+do $$ begin perform public.donate((select id from public.temples where slug = 'van-son'), 999999); raise exception 'FAIL'; exception when sqlstate 'P0001' then raise notice 'ok: chặn số điểm quá lớn'; end $$;
 
 -- Nhân vật: mặc đồ đã có được; mặc đồ chưa mua bị chặn
 select 'avatar ok' as check, public.save_avatar('{"gender":"female","outfit":"ao-lam","beads":"chuoi-bo-de"}');
 do $$ begin perform public.save_avatar('{"outfit":"chuba-kim-cang"}'); raise exception 'FAIL'; exception when sqlstate 'P0001' then raise notice 'ok: chặn mặc đồ chưa mua'; end $$;
 
 -- Lượt viếng: 1 lượt / 30 phút
-select 'visit1' as check, public.record_visit((select id from public.temples where slug = 'bai-dinh'));
-select 'visit2' as check, public.record_visit((select id from public.temples where slug = 'bai-dinh'));
+select 'visit1' as check, public.record_visit((select id from public.temples where slug = 'van-son'));
+select 'visit2' as check, public.record_visit((select id from public.temples where slug = 'van-son'));
 
 -- Nhiệm vụ: có lượt viếng + lễ vật hôm nay ⇒ nhận được; chưa dâng hương ⇒ bị chặn; mỗi ngày 1 lần
 select 'quest visit' as check, public.claim_quest('visit');
@@ -56,7 +56,7 @@ do $$ begin insert into public.wallets (user_id, balance) values ('22222222-2222
 
 reset role;
 select 'final wallet' as check, balance from public.wallets;
-select 'temple' as check, visit_count, donation_total from public.temples where slug = 'bai-dinh';
+select 'temple' as check, visit_count, donation_total from public.temples where slug = 'van-son';
 select 'top temple' as check, slug from public.temples order by visit_count desc limit 1;
 
 -- ───── Thương mại hoá (20261216) ─────
