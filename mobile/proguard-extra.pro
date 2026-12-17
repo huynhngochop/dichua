@@ -9,3 +9,8 @@
 -keep class com.android.vending.billing.** { *; }
 -keep class dev.hyo.openiap.** { *; }
 -keep class expo.modules.iap.** { *; }
+
+# expo-gl: mã C++ (EXGL) gọi ngược lớp/hàm Java theo tên qua JNI ⇒ không được đổi tên/xoá
+-keep class expo.modules.gl.** { *; }
+# Skia (bản đồ) cũng gọi JNI theo tên
+-keep class com.shopify.reactnative.skia.** { *; }

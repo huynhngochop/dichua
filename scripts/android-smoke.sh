@@ -51,7 +51,13 @@ step() { # $1 tên bước, $2 lệnh, $3 giây chờ sau đó (mặc định 3)
   echo "── $1"
   if ! eval "$2"; then echo "BƯỚC LỖI: $1"; FAIL=1; fi
   sleep "${3:-3}"
-  if ! alive; then echo "App đã chết sau bước: $1"; FAIL=1; fi
+  if ! alive; then
+    # app chết ⇒ dừng ngay (không chờ từng bước còn lại hết hạn), lưu logcat để xem nguyên nhân
+    echo "App đã chết sau bước: $1"
+    adb logcat -d > "$OUT/logcat.txt"
+    grep -n -B2 -A40 -E "FATAL EXCEPTION|Fatal signal|Abort message" "$OUT/logcat.txt" | head -160
+    exit 1
+  fi
 }
 
 # Có âm thanh đang phát từ app không (AudioPlaybackConfiguration ở trạng thái started)
