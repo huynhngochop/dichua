@@ -89,7 +89,7 @@ jobs:
         run: >-
           ./gradlew bundleRelease --no-daemon
           --init-script ../../scripts/android-kotlin-compat.gradle
-          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -PnoAbiSplits
       - name: Dung lượng AAB
         run: |
           mv android/app/build/outputs/bundle/release/app-release.aab "dichua-${GITHUB_SHA::7}.aab"

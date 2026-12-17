@@ -11,7 +11,8 @@ if (g.includes('splits {')) process.exit(0);
 const splits = `android {
     splits {
         abi {
-            enable true
+            // tắt khi build AAB (-PnoAbiSplits): Play tự tách theo chip, và AGP không cho AAB đi kèm tách APK
+            enable !project.hasProperty('noAbiSplits')
             reset()
             include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
             universalApk false
