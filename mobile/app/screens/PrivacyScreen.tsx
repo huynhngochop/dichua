@@ -5,6 +5,7 @@ import { Card, Header, Section, k } from '../ui/kit';
 import { deviceId, setTelemetry, telemetryOn } from '../lib/telemetry';
 import { Btn } from '../ui/kit';
 import { useState } from 'react';
+import { isDemo } from '../../../src/lib/supabase';
 
 /**
  * Chính sách quyền riêng tư (bản tóm tắt trong app; bản đầy đủ đăng cùng trang store).
@@ -16,6 +17,14 @@ export function PrivacyScreen({ onClose, insets }: { onClose: () => void; insets
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title="Quyền riêng tư" onBack={onClose} top={insets.top} />
       <ScrollView contentContainerStyle={{ paddingBottom: 24, gap: 4 }}>
+        {isDemo ? (
+          <Section title="Bản chạy trên máy">
+            <Card style={{ marginHorizontal: 16, gap: 6 }}>
+              <Text style={k.body}>Bản này chưa kết nối máy chủ: điểm, đồ đã mua, lời nguyện, sổ công đức chỉ lưu trên máy này và không gửi đi đâu.</Text>
+              <Text style={k.muted}>Gỡ app hoặc xoá dữ liệu app sẽ mất tiến độ. Riêng quảng cáo Google AdMob vẫn dùng mạng theo chính sách của Google.</Text>
+            </Card>
+          </Section>
+        ) : null}
         <Section title="App thu thập gì">
           <Card style={{ marginHorizontal: 16, gap: 6 }}>
             <Text style={k.muted}>• Tài khoản (nếu đăng nhập): email, tên hiển thị, nhân vật, ví Liên Hoa, túi đồ, nhiệm vụ đã nhận.</Text>
@@ -34,17 +43,23 @@ export function PrivacyScreen({ onClose, insets }: { onClose: () => void; insets
         </Section>
         <Section title="Bạn có thể">
           <Card style={{ marginHorizontal: 16, gap: 10 }}>
-            <Text style={k.body}>{on ? 'Đang gửi số liệu sử dụng ẩn danh.' : 'Đã tắt gửi số liệu sử dụng.'}</Text>
-            <Btn
-              label={on ? 'Tắt gửi số liệu sử dụng' : 'Bật lại gửi số liệu sử dụng'}
-              kind="ghost"
-              small
-              onPress={() => {
-                setTelemetry(!on);
-                setOn(!on);
-              }}
-            />
-            <Text style={k.muted}>{`Xoá tài khoản và mọi dữ liệu: gửi email tới nhà phát triển kèm mã máy ${deviceId().slice(0, 12)}… hoặc email đăng nhập; dữ liệu được xoá trong 30 ngày.`}</Text>
+            {isDemo ? (
+              <Text style={k.muted}>Xoá toàn bộ dữ liệu: vào Cài đặt điện thoại › Ứng dụng › Đi Chùa › Bộ nhớ › Xoá dữ liệu.</Text>
+            ) : (
+              <>
+                <Text style={k.body}>{on ? 'Đang gửi số liệu sử dụng ẩn danh.' : 'Đã tắt gửi số liệu sử dụng.'}</Text>
+                <Btn
+                  label={on ? 'Tắt gửi số liệu sử dụng' : 'Bật lại gửi số liệu sử dụng'}
+                  kind="ghost"
+                  small
+                  onPress={() => {
+                    setTelemetry(!on);
+                    setOn(!on);
+                  }}
+                />
+                <Text style={k.muted}>{`Xoá tài khoản và mọi dữ liệu: gửi email tới nhà phát triển kèm mã máy ${deviceId().slice(0, 12)}… hoặc email đăng nhập; dữ liệu được xoá trong 30 ngày.`}</Text>
+              </>
+            )}
           </Card>
         </Section>
       </ScrollView>

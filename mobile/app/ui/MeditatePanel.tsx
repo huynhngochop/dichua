@@ -67,6 +67,7 @@ export function MeditatePanel({ onClose, onRunning }: { onClose: () => void; onR
   }, [running]);
 
   useEffect(() => () => end(false), []);
+  const [idleH, setIdleH] = useState(0);
 
   function end(complete: boolean): void {
     if (!started.current) return;
@@ -87,7 +88,8 @@ export function MeditatePanel({ onClose, onRunning }: { onClose: () => void; onR
   };
 
   return (
-    <View style={s.panel} accessibilityLabel="Thiền định">
+    // Giữ nguyên chiều cao khi bắt đầu thiền: bảng không "tụt" xuống, nút × đứng yên chỗ người dùng vừa thấy
+    <View style={[s.panel, running && idleH > 0 && { minHeight: idleH }]} onLayout={(e) => !running && setIdleH(e.nativeEvent.layout.height)} accessibilityLabel="Thiền định">
       <View style={s.head}>
         <Text style={s.title}>Thiền định</Text>
         <Pressable onPress={() => { end(false); onClose(); }} style={s.close} accessibilityRole="button" accessibilityLabel="Đóng bảng thiền">
@@ -95,7 +97,7 @@ export function MeditatePanel({ onClose, onRunning }: { onClose: () => void; onR
         </Pressable>
       </View>
       {running ? (
-        <View style={s.row}>
+        <View style={[s.row, { flex: 1 }]}>
           <View style={s.orbBox}>
             <Animated.View style={[s.orb, { transform: [{ scale }] }]} />
           </View>

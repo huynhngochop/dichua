@@ -49,7 +49,8 @@ export function setTelemetry(on: boolean): void {
 
 /** Ghi 1 sự kiện (rẻ: chỉ đẩy vào mảng). */
 export function track(name: string, props: Ev['props'] = {}): void {
-  if (!telemetryOn()) return;
+  // bản offline (chưa có máy chủ): không ghi gì — tránh đầy bộ nhớ và ghi đĩa vô ích
+  if (!supabase || !telemetryOn()) return;
   queue.push({ name, at: new Date().toISOString(), props });
   if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
   kv.setItem(QUEUE, JSON.stringify(queue));
