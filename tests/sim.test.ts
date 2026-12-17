@@ -132,3 +132,20 @@ test('Đám đông: khách vào chùa, giữ chỗ không trùng, ngồi đúng 
   assert.ok(incense >= 2, 'khách có dâng hương');
   assert.ok(sat > 0, 'có người ngồi thiền');
 });
+
+test('Va chạm: người đứng yên trước bàn thờ không bị người đi tới đẩy đi', () => {
+  const g = new NavGrid(-6, -6, 6, 6, 0.25);
+  g.finalize(0.3);
+  const me = makeAgent('me', 'player', 0, 0);
+  setPose(me, 'idle');
+  const others = Array.from({ length: 4 }, (_, i) => makeAgent('n' + i, 'npc', -0.6 + i * 0.4, -4));
+  // ai cũng muốn đi thẳng qua đúng chỗ người chơi đang đứng
+  others.forEach((a, i) => goTo(a, g, { x: -0.3 + i * 0.2, z: 4 }));
+  const all = [me, ...others];
+  for (let k = 0; k < 60 * 20; k++) stepAgents(all, g, 1 / 60);
+  assert.ok(Math.hypot(me.x, me.z) < 0.05, `người đứng yên bị đẩy ${Math.hypot(me.x, me.z).toFixed(2)} m`);
+  for (const a of others) assert.ok(a.z > 3, `${a.id} không đi vòng qua được (z=${a.z.toFixed(2)})`);
+  // và không ai chồng lên ai
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) assert.ok(Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z) >= all[i].r + all[j].r - 0.02);
+});

@@ -62,6 +62,38 @@ export async function signInWithGoogle(next: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Gửi mã đăng nhập 6 số qua email (dùng cho app di động — không cần mở link). */
+export async function sendEmailCode(email: string): Promise<void> {
+  const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+  if (error) throw error;
+}
+
+/** Xác nhận mã email; thành công ⇒ có phiên đăng nhập (lưu trong storage của client). */
+export async function verifyEmailCode(email: string, code: string): Promise<AppUser> {
+  const { data, error } = await supabase!.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
+  if (error) throw error;
+  const u = toUser(data.user);
+  if (!u) throw new Error('Mã không đúng hoặc đã hết hạn');
+  emit(u);
+  return u;
+}
+
+/** Đổi tên hiển thị (lời nguyện dùng tên này). */
+export async function setDisplayName(name: string): Promise<void> {
+  const clean = name.trim().slice(0, 40) || 'Phật tử';
+  if (isDemo) {
+    if (current) {
+      current = { ...current, name: clean };
+      localStorage.setItem(DEMO_KEY, JSON.stringify(current));
+      emit(current);
+    }
+    return;
+  }
+  const { data, error } = await supabase!.auth.updateUser({ data: { full_name: clean } });
+  if (error) throw error;
+  emit(toUser(data.user));
+}
+
 export function signInDemo(name: string): void {
   const u: AppUser = { id: 'demo-' + Math.random().toString(36).slice(2, 10), name: name.trim() || 'Phật tử' };
   localStorage.setItem(DEMO_KEY, JSON.stringify(u));

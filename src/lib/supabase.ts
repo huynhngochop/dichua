@@ -1,14 +1,14 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+/**
+ * Client Supabase dùng chung cho web và app. Nơi khởi động (web: main.ts, app: App.tsx) tạo client
+ * rồi gọi setSupabase(); không gọi ⇒ chế độ demo (dữ liệu mẫu, lưu cục bộ).
+ * Module này không đọc import.meta / process.env để app di động gộp được.
+ */
+export let supabase: SupabaseClient | null = null;
+export let isDemo = true;
 
-/** Không có cấu hình ⇒ chạy chế độ demo (dữ liệu mẫu, lưu localStorage). */
-export const isDemo = !url || !key;
-
-export const supabase: SupabaseClient | null = isDemo
-  ? null
-  : createClient(url!, key!, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
-      realtime: { params: { eventsPerSecond: 5 } },
-    });
+export function setSupabase(client: SupabaseClient | null): void {
+  supabase = client;
+  isDemo = !client;
+}

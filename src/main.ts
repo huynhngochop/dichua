@@ -1,9 +1,23 @@
 import './styles.css';
 import { getUser, initAuth, onAuth, signOut, takeAfterLogin } from './lib/auth';
-import { isDemo } from './lib/supabase';
+import { createClient } from '@supabase/supabase-js';
+import { isDemo, setSupabase } from './lib/supabase';
 import { navigate, render } from './router';
 import { h, icon } from './ui/dom';
 import { setSound, soundOn } from './lib/audio';
+import { setGlbUrls } from './three/glbConfig';
+
+const sbUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const sbKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+if (sbUrl && sbKey) {
+  setSupabase(
+    createClient(sbUrl, sbKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+      realtime: { params: { eventsPerSecond: 5 } },
+    }),
+  );
+}
+setGlbUrls({ male: import.meta.env.VITE_AVATAR_MALE_GLB as string | undefined, female: import.meta.env.VITE_AVATAR_FEMALE_GLB as string | undefined });
 
 const app = document.getElementById('app')!;
 const header = h('header', { class: 'topbar' });

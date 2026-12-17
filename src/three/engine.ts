@@ -27,7 +27,37 @@ export interface View {
   target: THREE.Vector3;
 }
 
-export class Engine {
+/** Phần điều khiển camera mà cảnh chùa dùng tới (OrbitControls trên web, rig tự viết trên app). */
+export interface CameraRig {
+  target: THREE.Vector3;
+  minDistance: number;
+  maxDistance: number;
+  /** Góc nghiêng tối đa (rad, 0 = nhìn thẳng từ trên xuống). */
+  maxPolarAngle: number;
+  enablePan: boolean;
+  /** Tắt xoay (chánh điện dùng góc nhìn đặt sẵn). */
+  enableRotate: boolean;
+  update(): unknown;
+  dispose(): void;
+}
+
+/** Những gì cảnh chùa cần từ engine — web (Engine) và app di động (ExpoEngine) cùng đáp ứng. */
+export interface EngineHost {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: CameraRig;
+  readonly quality: Quality;
+  setUpdaters(list: Updater[]): void;
+  addUpdater(u: Updater): void;
+  setView(v: View): void;
+  flyTo(v: View, dur?: number): Promise<void>;
+  start(): void;
+  pause(): void;
+  dispose(): void;
+}
+
+export class Engine implements EngineHost {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;

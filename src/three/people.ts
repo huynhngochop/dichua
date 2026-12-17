@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Agent } from '../sim/agents';
-import { poseJoints } from '../sim/pose';
+import { poseJoints, blendJoints, type Joints } from '../sim/pose';
 import { lookOf, type Avatar } from '../sim/avatar';
 import { byId } from '../data/catalog';
 import type { Kit } from './kit';
@@ -78,15 +78,35 @@ const PARTS: PartDef[] = [
     bind: 'hairLong', slot: 'hair', paired: false,
     geo: () => merge([at(new THREE.SphereGeometry(0.114, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), 0, 0.124, 0, 0.96, 1.12, 1.05), at(S(1, 12, 10), 0, 0.0, -0.07, 0.105, 0.2, 0.055)]),
   },
-  { bind: 'robe', slot: 'robe', paired: false, double: true, geo: () => lathe([[0.175, 0], [0.2, -0.12], [0.24, -0.4], [0.3, -0.7], [0.34, -0.88]], 20) },
+  // Áo tràng: hai vạt trước / sau rủ thẳng tới mắt cá, xẻ hai bên hông (không xoè như váy)
+  {
+    bind: 'robe', slot: 'robe', paired: false, double: true,
+    geo: () => {
+      const prof = [[0.178, 0], [0.19, -0.14], [0.2, -0.45], [0.215, -0.75], [0.225, -0.9]].map(([r, y]) => new THREE.Vector2(r, y));
+      const front = new THREE.LatheGeometry(prof, 10, -1.2, 2.4);
+      const back = new THREE.LatheGeometry(prof, 10, Math.PI - 1.25, 2.5);
+      // phần trên kín quanh hông (đường xẻ bắt đầu từ ngang đùi)
+      const top = new THREE.LatheGeometry([[0.178, 0], [0.19, -0.14], [0.196, -0.3]].map(([r, y]) => new THREE.Vector2(r, y)), 18);
+      return merge([front, back, top]);
+    },
+  },
   { bind: 'beads', slot: 'beads', paired: false, geo: () => new THREE.TorusGeometry(0.13, 0.011, 6, 36) },
-  { bind: 'upperArm', slot: 'top', paired: true, geo: () => capsule(0.048, 0.2) },
-  { bind: 'foreArm', slot: 'top', paired: true, geo: () => capsule(0.04, 0.18) },
-  { bind: 'hand', slot: 'skin', paired: true, geo: () => at(S(0.045, 10, 8), 0, -0.05, 0.005, 0.75, 1.25, 0.5) },
+  // ống tay áo (dài hơn xương một chút để khuỷu không hở khi gập tay)
+  { bind: 'upperArm', slot: 'top', paired: true, geo: () => capsule(0.052, 0.24) },
+  // ống tay loe dần về cổ tay như tay áo tràng / áo dài, có viền gấu ôm cổ tay (không còn là khúc gỗ tròn)
+  {
+    bind: 'foreArm', slot: 'top', paired: true,
+    geo: () => lathe([[0, 0.045], [0.032, 0.035], [0.047, 0.0], [0.05, -0.06], [0.058, -0.15], [0.07, -0.22], [0.074, -0.245], [0.06, -0.255], [0.034, -0.25]], 14),
+  },
+  // bàn tay: lòng bàn tay dẹt + các ngón khép thuôn dần (chắp tay nhìn ra hai bàn tay áp nhau)
+  {
+    bind: 'hand', slot: 'skin', paired: true,
+    geo: () => merge([at(S(1, 10, 8), 0, -0.04, 0.004, 0.036, 0.048, 0.019), at(S(1, 10, 8), 0, -0.098, 0.004, 0.031, 0.05, 0.014)]),
+  },
   { bind: 'bracelet', slot: 'bracelet', paired: false, geo: () => new THREE.TorusGeometry(0.04, 0.009, 6, 20) },
   { bind: 'thigh', slot: 'bottom', paired: true, geo: () => capsule(0.075, 0.3) },
   { bind: 'shin', slot: 'bottom', paired: true, geo: () => capsule(0.055, 0.32) },
-  { bind: 'foot', slot: 'shoes', paired: true, geo: () => at(new THREE.BoxGeometry(0.09, 0.06, 0.23), 0, -0.03, 0.05) },
+  { bind: 'foot', slot: 'shoes', paired: true, geo: () => merge([at(S(1, 12, 8), 0, -0.035, 0.06, 0.048, 0.034, 0.12), at(S(1, 10, 6), 0, -0.03, -0.035, 0.04, 0.035, 0.05)]) }, // bàn chân bo tròn + gót
 ];
 
 /** Người dựng bằng code: mỗi bộ phận là 1 InstancedMesh dùng chung cho mọi người ⇒ ~20 draw call cho cả đám đông. */
@@ -164,14 +184,18 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
   const rx = new THREE.Matrix4();
   const rz = new THREE.Matrix4();
   const tr = new THREE.Matrix4();
-  const joint = (dst: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, pitch = 0, roll = 0) => {
+  const ry = new THREE.Matrix4();
+  const joint = (dst: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, pitch = 0, roll = 0, yaw = 0) => {
     tr.makeTranslation(x, y, z);
     dst.multiplyMatrices(parent, tr);
+    if (yaw) dst.multiply(ry.makeRotationY(yaw));
     if (roll) dst.multiply(rz.makeRotationZ(roll));
     if (pitch) dst.multiply(rx.makeRotationX(pitch));
     return dst;
   };
   const put = (b: Bind, i: number, m: THREE.Matrix4 | null) => byBind[b].setMatrixAt(i, m ?? ZERO);
+  const smooth = new Map<number, { id: string; J: Joints; t: number }>();
+  const scratchJ = {} as Joints;
 
   return {
     setLook(id, a) {
@@ -197,7 +221,15 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         const s = slots.get(a.id);
         const look = looks.get(a.id);
         if (s === undefined || !look) continue;
-        const J = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3);
+        const target = poseJoints(a.pose, a.phase, a.poseT, t + s * 1.3, a.carry, scratchJ);
+        // tư thế hiển thị đuổi theo tư thế đích (chuyển mượt khi đổi tư thế)
+        let sm = smooth.get(s);
+        if (!sm || sm.id !== a.id) {
+          sm = { id: a.id, J: { ...target }, t };
+          smooth.set(s, sm);
+        }
+        const J = blendJoints(sm.J, target, t - sm.t);
+        sm.t = t;
         const fem = look.gender === 'female';
         const L = lookOf(look);
         const k = look.height / 1.7;
@@ -205,25 +237,25 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         root.setPosition(a.x, a.y, a.z);
         root.multiply(tmp.makeScale(k, k, k));
 
-        joint(pelvis, root, 0, J.hipY, 0);
-        joint(spine, pelvis, 0, 0.06, 0, J.spine);
+        joint(pelvis, root, 0, J.hipY, J.hipZ, 0, J.sway, -J.twist * 0.4);
+        joint(spine, pelvis, 0, 0.06, 0, J.spine, -J.sway * 0.6, J.twist);
         joint(neck, spine, 0, 0.5, 0);
         joint(head, neck, 0, 0.08, 0, J.head);
         const sw = fem ? 0.172 : 0.2;
-        joint(shL, spine, sw, 0.44, 0, J.armL, J.armRollL);
-        joint(shR, spine, -sw, 0.44, 0, J.armR, -J.armRollR);
+        joint(shL, spine, sw, 0.44, 0, J.armL, J.armRollL, J.armYawL);
+        joint(shR, spine, -sw, 0.44, 0, J.armR, -J.armRollR, -J.armYawR);
         joint(elL, shL, 0, -0.3, 0, J.elbowL);
         joint(elR, shR, 0, -0.3, 0, J.elbowR);
-        joint(haL, elL, 0, -0.26, 0);
-        joint(haR, elR, 0, -0.26, 0);
+        joint(haL, elL, 0, -0.26, 0, J.wristL);
+        joint(haR, elR, 0, -0.26, 0, J.wristR);
         const hw = fem ? 0.1 : 0.095;
         joint(hiL, pelvis, hw, -0.03, 0, J.thighL, J.thighRollL);
         joint(hiR, pelvis, -hw, -0.03, 0, J.thighR, J.thighRollR);
         joint(knL, hiL, 0, -0.43, 0, J.kneeL);
         joint(knR, hiR, 0, -0.43, 0, J.kneeR);
         // bàn chân giữ phẳng so với mặt đất khi đứng/đi
-        joint(anL, knL, 0, -0.42, 0, -(J.thighL + J.kneeL) * (a.pose === 'sit' ? 0.2 : 1));
-        joint(anR, knR, 0, -0.42, 0, -(J.thighR + J.kneeR) * (a.pose === 'sit' ? 0.2 : 1));
+        joint(anL, knL, 0, -0.42, 0, -(J.thighL + J.kneeL) * (a.pose === 'sit' ? 0.2 : 1) + J.ankle);
+        joint(anR, knR, 0, -0.42, 0, -(J.thighR + J.kneeR) * (a.pose === 'sit' ? 0.2 : 1) + J.ankle);
 
         const w = fem ? 1.08 : 1;
         put('pelvis', s, out.multiplyMatrices(pelvis, tmp.makeScale(w, 1, 1)));
@@ -237,8 +269,12 @@ export function createProceduralPeople(scene: THREE.Scene, kit: Kit, max: number
         put('hairBun', s, look.hair === 'bun' ? head : null);
         put('hairLong', s, look.hair === 'long' ? head : null);
         if (L.robe && L.robeLen > 0) {
-          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : 1));
-          out.multiplyMatrices(pelvis, tr.makeTranslation(0, 0.1, 0)).multiply(tmp);
+          const kneeling = a.pose === 'kneel' || a.pose === 'chant';
+          tmp.makeScale(w * (fem ? 1.02 : 1), L.robeLen * J.robeScale, 0.85 * (a.pose === 'sit' ? 1.6 : kneeling ? 1.08 : 1));
+          out.multiplyMatrices(pelvis, tr.makeTranslation(0, 0.1, 0));
+          // quỳ / lạy: vạt áo phủ theo đùi (ngả ra trước khi ngồi xuống gót) thay vì thõng thẳng như cái ống
+          if (kneeling) out.multiply(rx.makeRotationX((J.thighL + J.thighR) * 0.45));
+          out.multiply(tmp);
           put('robe', s, out);
         } else put('robe', s, null);
         if (look.beads) {

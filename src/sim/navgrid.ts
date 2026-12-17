@@ -202,6 +202,16 @@ export class NavGrid {
     return true;
   }
 
+  private buf: { gScore: Float32Array; came: Int32Array; seen: Uint32Array; heap: MinHeap; gen: number } | null = null;
+  private pathBuf(n: number) {
+    if (!this.buf || this.buf.seen.length < n) this.buf = { gScore: new Float32Array(n), came: new Int32Array(n), seen: new Uint32Array(n), heap: new MinHeap(), gen: 1 };
+    if (this.buf.gen > 2e9) {
+      this.buf.seen.fill(0);
+      this.buf.gen = 1;
+    }
+    return this.buf;
+  }
+
   /** A* 8 hướng, không cắt góc vật cản; trả về đường đã làm mượt (bỏ điểm thừa). */
   findPath(from: P2, to: P2, maxNodes = 120000): P2[] | null {
     const s = this.walkable(from.x, from.z) ? from : this.nearestFree(from.x, from.z, 2);
@@ -216,51 +226,63 @@ export class NavGrid {
     const goal = this.idx(gc, gr);
     if (start === goal) return [g];
 
-    const gScore = new Float32Array(N).fill(Infinity);
-    const came = new Int32Array(N).fill(-1);
-    const closed = new Uint8Array(N);
-    const heap = new MinHeap();
+    // Bộ đệm dùng lại giữa các lần tìm đường (không cấp phát ~2 MB + fill mỗi lần ⇒ hết giật do GC).
+    // `seen[i] === gen` ⇒ gScore/came của ô i thuộc lần tìm này; closed = 2·gen+1 trong cùng mảng.
+    const buf = this.pathBuf(N);
+    const gen = ++buf.gen * 2;
+    const { gScore, came, seen, heap } = buf;
+    heap.clear();
+    const cols = this.cols;
+    const rows = this.rows;
+    const blocked = this.blocked;
+    const height = this.height;
+    const maxStep = this.maxStep;
     const h = (c: number, r: number) => {
       const dx = Math.abs(c - gc);
       const dz = Math.abs(r - gr);
       return dx + dz + (Math.SQRT2 - 2) * Math.min(dx, dz);
     };
     gScore[start] = 0;
+    came[start] = -1;
+    seen[start] = gen;
     heap.push(start, h(sc, sr));
     let visited = 0;
-    const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]] as const;
+    let found = false;
 
     while (heap.size) {
       const cur = heap.pop();
-      if (cur === goal) break;
-      if (closed[cur]) continue;
-      closed[cur] = 1;
+      if (cur === goal) {
+        found = true;
+        break;
+      }
+      if (seen[cur] === gen + 1) continue; // đã đóng
+      seen[cur] = gen + 1;
       if (++visited > maxNodes) return null;
-      const c = cur % this.cols;
-      const r = (cur - c) / this.cols;
-      const hy = this.height[cur];
-      for (const [dc, dr, cost] of DIRS) {
+      const c = cur % cols;
+      const r = (cur - c) / cols;
+      const hy = height[cur];
+      const gc0 = gScore[cur];
+      for (let d = 0; d < 8; d++) {
+        const dc = DC[d];
+        const dr = DR[d];
         const nc = c + dc;
         const nr = r + dr;
-        if (!this.inside(nc, nr)) continue;
-        const ni = this.idx(nc, nr);
-        if (this.blocked[ni] || closed[ni]) continue;
-        if (Math.abs(this.height[ni] - hy) > this.maxStep) continue;
-        if (dc && dr) {
-          // không lách chéo qua góc vật cản
-          const a = this.idx(c + dc, r);
-          const b = this.idx(c, r + dr);
-          if (this.blocked[a] || this.blocked[b]) continue;
-        }
-        const ng = gScore[cur] + cost;
-        if (ng < gScore[ni]) {
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+        const ni = nr * cols + nc;
+        if (blocked[ni] || seen[ni] === gen + 1) continue;
+        if (Math.abs(height[ni] - hy) > maxStep) continue;
+        // không lách chéo qua góc vật cản
+        if (dc && dr && (blocked[r * cols + nc] || blocked[nr * cols + c])) continue;
+        const ng = gc0 + (dc && dr ? Math.SQRT2 : 1);
+        if (seen[ni] !== gen || ng < gScore[ni]) {
+          seen[ni] = gen;
           gScore[ni] = ng;
           came[ni] = cur;
           heap.push(ni, ng + h(nc, nr));
         }
       }
     }
-    if (came[goal] < 0) return null;
+    if (!found) return null;
     const raw: P2[] = [];
     for (let i = goal; i !== start; i = came[i]) {
       const c = i % this.cols;
@@ -287,47 +309,60 @@ export class NavGrid {
   }
 }
 
+const DC = [1, -1, 0, 0, 1, 1, -1, -1];
+const DR = [0, 0, 1, -1, 1, -1, 1, -1];
+
+/** Đống nhị phân trên mảng số liền (không hoán đổi bằng mảng tạm ⇒ không rác cho GC). */
 class MinHeap {
-  private ids: number[] = [];
-  private keys: number[] = [];
-  get size(): number {
-    return this.ids.length;
+  private ids = new Int32Array(1024);
+  private keys = new Float32Array(1024);
+  size = 0;
+  clear(): void {
+    this.size = 0;
   }
   push(id: number, key: number): void {
+    if (this.size === this.ids.length) {
+      const ids = new Int32Array(this.size * 2);
+      ids.set(this.ids);
+      const keys = new Float32Array(this.size * 2);
+      keys.set(this.keys);
+      this.ids = ids;
+      this.keys = keys;
+    }
     const a = this.ids;
     const k = this.keys;
-    a.push(id);
-    k.push(key);
-    let i = a.length - 1;
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (k[p] <= k[i]) break;
-      [a[p], a[i]] = [a[i], a[p]];
-      [k[p], k[i]] = [k[i], k[p]];
+      if (k[p] <= key) break;
+      a[i] = a[p];
+      k[i] = k[p];
       i = p;
     }
+    a[i] = id;
+    k[i] = key;
   }
   pop(): number {
     const a = this.ids;
     const k = this.keys;
     const top = a[0];
-    const lastId = a.pop()!;
-    const lastK = k.pop()!;
-    if (a.length) {
-      a[0] = lastId;
-      k[0] = lastK;
+    const n = --this.size;
+    if (n > 0) {
+      const id = a[n];
+      const key = k[n];
       let i = 0;
       for (;;) {
         const l = i * 2 + 1;
+        if (l >= n) break;
         const r = l + 1;
-        let m = i;
-        if (l < a.length && k[l] < k[m]) m = l;
-        if (r < a.length && k[r] < k[m]) m = r;
-        if (m === i) break;
-        [a[m], a[i]] = [a[i], a[m]];
-        [k[m], k[i]] = [k[i], k[m]];
+        const m = r < n && k[r] < k[l] ? r : l;
+        if (k[m] >= key) break;
+        a[i] = a[m];
+        k[i] = k[m];
         i = m;
       }
+      a[i] = id;
+      k[i] = key;
     }
     return top;
   }
