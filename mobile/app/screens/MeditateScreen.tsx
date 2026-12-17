@@ -135,7 +135,8 @@ export function MeditateScreen({ sect, onClose, insets }: { sect: string; onClos
           <Btn label="Kết thúc" kind="ghost" onPress={() => end(false)} />
         </View>
       )}
-      <AdBanner bottomInset={insets.bottom} />
+      {/* đang thiền: không quảng cáo, chỉ giữ khoảng an toàn đáy */}
+      {running ? <View style={{ height: insets.bottom }} /> : <AdBanner bottomInset={insets.bottom} />}
     </View>
   );
 }

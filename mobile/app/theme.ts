@@ -11,4 +11,4 @@ export const C = {
 };
 
 /** Vùng chạm tối thiểu 44pt cho mọi nút. */
-export const TOUCH = 44;
+export const TOUCH = 48;

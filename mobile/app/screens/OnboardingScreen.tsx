@@ -62,7 +62,7 @@ export function OnboardingScreen({ onDone, insets, loginOnly }: { onDone: () => 
       if (isDemo || JSON.stringify(cur) === JSON.stringify(sanitizeAvatar(DEFAULT_AVATAR))) {
         await saveAvatar({ ...DEFAULT_AVATAR, gender, hair: gender === 'female' ? 'bun' : 'short', outfit: defaultOutfit(gender) });
       }
-      toast(`Chào mừng bạn! Nhận ${w.gift} điểm Liên Hoa`);
+      toast(`Chào mừng bạn! Nhận ${w.gift} điểm Liên Hoa — điểm tích trong app, không phải tiền`);
       onDone();
     } catch (e) {
       toast(errText(e));
@@ -81,13 +81,13 @@ export function OnboardingScreen({ onDone, insets, loginOnly }: { onDone: () => 
             <Text style={s.q}>{sent ? 'Nhập mã trong email' : 'Đăng nhập bằng email'}</Text>
             {!sent ? (
               <>
-                <TextInput value={email} onChangeText={setEmail} placeholder="ban@email.com" placeholderTextColor="#8a7760" style={s.input} keyboardType="email-address" autoCapitalize="none" autoComplete="email" accessibilityLabel="Email" />
+                <TextInput value={email} onChangeText={setEmail} placeholder="ban@email.com" placeholderTextColor="#a08c72" style={s.input} keyboardType="email-address" autoCapitalize="none" autoComplete="email" accessibilityLabel="Email" />
                 <Text style={k.muted}>Không cần mật khẩu. Điểm Liên Hoa, đồ đã mua và nhân vật dùng chung với trang web Đi Chùa.</Text>
                 <Btn label={busy ? 'Đang gửi…' : 'Gửi mã'} onPress={() => void send()} disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())} style={{ marginTop: 12 }} />
               </>
             ) : (
               <>
-                <TextInput value={code} onChangeText={setCode} placeholder="6 số" placeholderTextColor="#8a7760" style={[s.input, { letterSpacing: 6, textAlign: 'center' }]} keyboardType="number-pad" maxLength={8} autoComplete="one-time-code" accessibilityLabel="Mã đăng nhập" />
+                <TextInput value={code} onChangeText={setCode} placeholder="6 số" placeholderTextColor="#a08c72" style={[s.input, { letterSpacing: 6, textAlign: 'center' }]} keyboardType="number-pad" maxLength={8} autoComplete="one-time-code" accessibilityLabel="Mã đăng nhập" />
                 <View style={s.row}>
                   <Btn label="Đổi email" kind="ghost" onPress={() => { setSent(false); setCode(''); }} style={{ flex: 1 }} />
                   <Btn label={busy ? 'Đang kiểm tra…' : 'Xác nhận'} onPress={() => void verify()} disabled={busy || code.trim().length < 6} style={{ flex: 1 }} />
@@ -108,7 +108,7 @@ export function OnboardingScreen({ onDone, insets, loginOnly }: { onDone: () => 
               value={name}
               onChangeText={setName}
               placeholder="Ví dụ: Diệu Hạnh"
-              placeholderTextColor="#8a7760"
+              placeholderTextColor="#a08c72"
               style={s.input}
               maxLength={40}
               autoFocus

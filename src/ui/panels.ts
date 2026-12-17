@@ -127,9 +127,10 @@ export function openDonate(balance: number, onGive: (amount: number) => Promise<
   const input = h('input', { type: 'number', min: 1, max: 10000, value: amount, 'aria-label': 'Số điểm' });
   input.addEventListener('input', () => (amount = Number(input.value) || 0));
   const presets = h('div', { class: 'row' }, ...[10, 20, 50, 100, 500].map((n) => h('button', { class: 'btn btn--ghost btn--sm', type: 'button', onclick: () => ((amount = n), (input.value = String(n))) }, fmt(n))));
-  const btn = h('button', { class: 'btn btn--gold btn--block' }, 'Cúng dường');
+  const btn = h('button', { class: 'btn btn--gold btn--block' }, 'Gieo điểm');
   const m = openModal('Thùng phước sương', h('div', { class: 'stack' },
-    h('p', { class: 'muted' }, `Số dư: ${fmt(balance)} Liên Hoa. Nhân vật của bạn sẽ bước tới thùng phước sương và cúng dường.`),
+    h('p', { class: 'muted' }, `Số dư: ${fmt(balance)} Liên Hoa. Nhân vật của bạn sẽ bước tới thùng phước sương và gieo điểm.`),
+    h('p', { class: 'muted' }, 'Liên Hoa là điểm tích trong trò chơi — không phải tiền, không chuyển cho chùa hay tổ chức nào.'),
     presets, input, btn,
   ));
   btn.addEventListener('click', async () => {

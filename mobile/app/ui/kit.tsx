@@ -18,6 +18,7 @@ export function Btn({ label, onPress, kind = 'gold', small, disabled, style, a11
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={small ? 5 : 0}
       accessibilityRole="button"
       accessibilityLabel={a11y ?? label}
       accessibilityState={{ disabled }}
@@ -34,7 +35,7 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 
 export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[k.chip, on && k.chipOn]} accessibilityRole="button" accessibilityState={{ selected: !!on }}>
+    <Pressable onPress={onPress} hitSlop={4} style={[k.chip, on && k.chipOn]} accessibilityRole="button" accessibilityState={{ selected: !!on }}>
       <Text style={[k.chipT, on && { color: '#17110d' }]}>{label}</Text>
     </Pressable>
   );

@@ -914,7 +914,7 @@ export function TempleScreen({ temple, sect, onBack, insets }: { temple: Temple;
       </Sheet>
 
       <Sheet open={sheet === 'donate'} onClose={() => setSheet(null)} title="Thùng phước sương" bottom={insets.bottom}>
-        <Text style={[k.muted, { marginBottom: 10 }]}>{`Gieo điểm Liên Hoa cúng dường ${temple.name}. Bạn đang có ${balance}.`}</Text>
+        <Text style={[k.muted, { marginBottom: 10 }]}>{`Gieo điểm Liên Hoa vào thùng phước sương như một cử chỉ tuỳ hỷ. Bạn đang có ${balance}.\nLiên Hoa là điểm tích trong app — không phải tiền, không chuyển cho chùa hay tổ chức nào.`}</Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {AMOUNTS.map((a) => <Btn key={a} label={`${a}`} onPress={() => void give(a)} disabled={busy || balance < a} style={{ flex: 1 }} a11y={`Gieo ${a} điểm`} />)}
         </View>
@@ -964,7 +964,7 @@ function PrayerSheet({ open, onClose, temple, bottom }: { open: boolean; onClose
   };
   return (
     <Sheet open={open} onClose={onClose} title="Lời nguyện" bottom={bottom}>
-      <TextInput value={text} onChangeText={setText} placeholder="Con xin nguyện…" placeholderTextColor="#8a7760" multiline maxLength={280} style={s.prayer} accessibilityLabel="Nội dung lời nguyện" />
+      <TextInput value={text} onChangeText={setText} placeholder="Con xin nguyện…" placeholderTextColor="#a08c72" multiline maxLength={280} style={s.prayer} accessibilityLabel="Nội dung lời nguyện" />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8 }}>
         <Text style={[k.muted, { flex: 1 }]}>🔒 Riêng tư — chỉ mình bạn xem lại được</Text>
         <Btn label="Gửi" small onPress={() => void send()} disabled={!text.trim()} />

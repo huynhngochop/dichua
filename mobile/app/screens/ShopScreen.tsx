@@ -90,6 +90,7 @@ export function ShopScreen({ top, initial, onClose, bottom = 0 }: { top: number;
         data={list}
         ListHeaderComponent={
           <View style={{ gap: 10 }}>
+            <Text style={k.muted}>Liên Hoa là điểm tích từ việc lành trong app: không mua bằng tiền, không quy đổi ra tiền.</Text>
             {adsLeft > 0 && !ent.member ? (
               <View style={s.row}>
                 <Text style={{ fontSize: 26 }} accessibilityElementsHidden>🎬</Text>

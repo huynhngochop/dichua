@@ -131,7 +131,7 @@ const s = StyleSheet.create({
   panel: { marginHorizontal: 10, marginBottom: 8, padding: 12, borderRadius: 16, backgroundColor: '#120c09ee', borderWidth: 1, borderColor: C.gold, gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center' },
   title: { flex: 1, color: C.gold, fontSize: 16, fontWeight: '700' },
-  close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  close: { width: 48, height: 48, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   lesson: { padding: 10, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel, gap: 3 },
   lessonK: { color: C.muted, fontSize: 11.5, fontWeight: '700' },

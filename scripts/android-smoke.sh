@@ -71,6 +71,7 @@ sleep 20
 shot 01-mo-app
 
 if alive; then
+  step "Chọn cỡ chữ (lần cài mới)" "tap_ui '^Chữ vừa[|]'" 4
   step "Nhập tên" "tap_ui 'Diệu Hạnh|Tên hiển thị' && adb shell input text Test"
   adb shell input keyevent 111
   step "Bước 1 sang 2" "tap_ui '^Tiếp tục'"

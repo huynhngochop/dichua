@@ -18,10 +18,11 @@ import { Btn, Chip, k } from './kit';
  *    "Tự gõ" ⇒ app thôi gõ, hình chuông và mõ thành 2 nút để người dùng tự gõ (mõ đi từng chữ).
  * Nút ‹ nhỏ góc trên trái: về bước trước (đang tụng ⇒ chọn bài; chọn bài ⇒ đóng bảng).
  */
-export function ChantPanel({ sect, onClose, style, title = 'Tụng kinh' }: { sect: string; onClose: () => void; style?: StyleProp<ViewStyle>; title?: string }) {
+export function ChantPanel({ sect, onClose, style, title = 'Tụng kinh', onActive }: { sect: string; onClose: () => void; style?: StyleProp<ViewStyle>; title?: string; onActive?: (on: boolean) => void }) {
   const rituals = ritualsFor(sect);
   const recs = recordingsFor(sect);
   const [pick, setPick] = useState<{ ritual: Ritual } | { rec: Recording } | null>(null);
+  useEffect(() => onActive?.(pick !== null), [pick]);
   const counts = useMemo(() => chantCounts(), [pick]);
   const back = () => (pick ? setPick(null) : onClose());
   const heading = !pick ? title : 'ritual' in pick ? pick.ritual.name : pick.rec.title;
@@ -263,7 +264,7 @@ const BRONZE = '#b8863a';
 const s = StyleSheet.create({
   panel: { backgroundColor: '#120c09f4', borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderColor: C.gold, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: C.line },
-  back: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel },
+  back: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel },
   backT: { color: C.ink, fontSize: 24, lineHeight: 26, marginTop: -2 },
   title: { flex: 1, color: C.gold, fontSize: 16, fontWeight: '800' },
   group: { color: C.ink, fontWeight: '700', fontSize: 14 },

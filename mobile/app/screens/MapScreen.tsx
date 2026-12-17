@@ -247,5 +247,5 @@ const s = StyleSheet.create({
   card: { position: 'absolute', left: 10, right: 10, bottom: 30, padding: 12, gap: 10, borderRadius: 16, backgroundColor: '#1a120dee', borderWidth: 1, borderColor: C.gold },
   cardT: { color: C.ink, fontSize: 17, fontWeight: '800' },
   stamp: { color: '#f2a6b8', fontSize: 12, fontWeight: '700', borderWidth: 1, borderColor: '#f2a6b8', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, transform: [{ rotate: '-6deg' }] },
-  x: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  x: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

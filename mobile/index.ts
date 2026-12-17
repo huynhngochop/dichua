@@ -4,8 +4,9 @@ import './app/lib/backend'; // nối Supabase nếu có cấu hình (trước m�
 import { registerRootComponent } from 'expo';
 import { Platform } from 'react-native';
 import { registerWidgetTaskHandler } from 'react-native-android-widget';
-import App from './App';
+import { TextSizeGate } from './app/TextSizeGate';
 import { widgetTaskHandler } from './app/widget/widget';
 
-registerRootComponent(App);
+// App nạp lười trong TextSizeGate (sau khi chọn cỡ chữ ở lần cài mới)
+registerRootComponent(TextSizeGate);
 if (Platform.OS === 'android') registerWidgetTaskHandler(widgetTaskHandler);

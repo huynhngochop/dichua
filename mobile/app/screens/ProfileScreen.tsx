@@ -320,8 +320,8 @@ const s = StyleSheet.create({
   stampT: { color: '#e46a5c', fontWeight: '800', fontSize: 11, textAlign: 'center' },
   stampD: { color: '#e46a5c', fontSize: 10 },
   stampEmpty: { borderStyle: 'dashed', borderColor: '#6b5a4a', transform: [] },
-  emptyT: { color: '#8a7a68', fontWeight: '700', fontSize: 11, textAlign: 'center' },
-  emptyD: { color: '#6b5a4a', fontSize: 10 },
+  emptyT: { color: '#b3a189', fontWeight: '700', fontSize: 11, textAlign: 'center' },
+  emptyD: { color: '#a08c72', fontSize: 10.5 },
   region: { color: C.gold, fontWeight: '800', fontSize: 14, paddingHorizontal: 16, marginBottom: 6 },
   input: { minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel2, color: C.ink, paddingHorizontal: 12, fontSize: 16 },
 });
