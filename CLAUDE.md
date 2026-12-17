@@ -80,6 +80,8 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 - Số liệu sử dụng: app gọi RPC `log_events` (ẩn danh theo mã máy, tắt được trong Quyền riêng tư) — `mobile/app/lib/telemetry.ts`. Không gửi tên, lời nguyện, vị trí. Xem số liệu qua view `stats_*` (chỉ service role).
 - Không hoá vàng mã (khuyến nghị GHPGVN): dùng án dâng sớ (`addPetitionAltar`, spot `'petition'`). `vang-ma` đã ngừng bán, hoàn Liên Hoa qua `RETIRED` trong catalog.
 - Nhiệm vụ ngày: 3 việc xoay vòng (`dailyQuests`), trần `DAILY_LIMIT` ở cả client lẫn `claim_quest`; chuỗi ngày mềm (`STREAK_GRACE_DAYS`); nhiệm vụ tuần `claim_weekly`. Sửa thưởng ⇒ sửa cả `quests.ts` và migration (test so khớp).
+- Kinh tế 1.0: quà ngày `DAILY_GIFT` = 35 (khớp `claim_daily` mới nhất — test kiểm), đồ am thất đủ bộ mất ~6–8 tuần. Lời trong app nói "việc lành", "tuỳ hỷ", tránh "nhiệm vụ", "thưởng".
+- Tên chùa và kiến trúc đều hư cấu: không thêm tên, mô tả, hình dáng nhận ra được chùa có thật.
 - Mùa lễ: `src/data/events.ts` (theo âm lịch) ⇒ trang trí sân (`YardDecor`) + vật phẩm `event` chỉ bán trong dịp lễ.
 - Am thất (`src/three/hermitage.ts`): mỗi món decor phải có `slot`; thêm món mới ⇒ thêm nhánh dựng trong `build`. Bố cục lưu `dichua:hermitage`.
 - Quảng cáo có thưởng: chỉ khi người chơi tự bấm; thưởng do RPC `claim_ad_reward` (giới hạn/ngày). Chưa có SSV ⇒ đừng tăng thưởng lớn.

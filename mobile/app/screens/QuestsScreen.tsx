@@ -38,7 +38,7 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
       const r = await claimQuest(id);
       setClaimed((c) => [...c, id]);
       setStreak({ cur: r.streak, best: r.best });
-      toast(r.bonus ? `+${r.reward} Liên Hoa · thưởng chuỗi ${r.streak} ngày +${r.bonus}` : `+${r.reward} Liên Hoa`);
+      toast(r.bonus ? `+${r.reward} Liên Hoa · tuỳ hỷ chuỗi ${r.streak} ngày +${r.bonus}` : `+${r.reward} Liên Hoa`);
       track('quest_claim', { id, streak: r.streak });
       refreshWidget(r.streak);
       void getWeeklyState().then(setWeekly).catch(() => {});
@@ -54,7 +54,7 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
     try {
       const r = await claimWeekly(id);
       setWeekly((w) => (w ? { ...w, claimed: [...w.claimed, id] } : w));
-      toast(`+${r.reward} Liên Hoa · nhiệm vụ tuần`);
+      toast(`+${r.reward} Liên Hoa · việc lành tuần này`);
       track('weekly_claim', { id });
     } catch (e) {
       toast(errText(e));
@@ -85,7 +85,7 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
         ) : full ? (
           <Text style={s.got}>Đủ 3 việc</Text>
         ) : isDone ? (
-          <Btn label={busy === q.id ? '…' : `Nhận +${q.reward}`} small onPress={() => void claim(q.id)} disabled={busy !== null} />
+          <Btn label={busy === q.id ? '…' : `Tuỳ hỷ +${q.reward}`} small onPress={() => void claim(q.id)} disabled={busy !== null} />
         ) : (
           <Btn label="Làm" small kind="ghost" onPress={() => onGo(q.id)} a11y={`Làm nhiệm vụ: ${q.name}`} />
         )}
@@ -95,13 +95,13 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Nhiệm vụ" sub="Làm việc lành mỗi ngày, nhận điểm Liên Hoa" top={top} right={<Balance value={balance} />} />
+      <Header title="Việc lành" sub="Mỗi ngày ba việc lành, tuỳ hỷ bằng hoa Liên Hoa" top={top} right={<Balance value={balance} />} />
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <Card style={s.streak}>
           <Text style={s.big}>{streak.cur}</Text>
           <View style={{ flex: 1 }}>
             <Text style={s.streakT}>ngày liên tục</Text>
-            <Text style={k.muted}>{`Kỷ lục ${streak.best} ngày · mốc ${next.d} ngày thưởng thêm ${next.b}`}</Text>
+            <Text style={k.muted}>{`Kỷ lục ${streak.best} ngày · mốc ${next.d} ngày tuỳ hỷ thêm ${next.b}`}</Text>
             <Text style={k.muted}>{`Lỡ ${STREAK_GRACE_DAYS - 1} ngày vẫn giữ chuỗi.`}</Text>
           </View>
         </Card>
@@ -142,7 +142,7 @@ export function QuestsScreen({ top, onGo }: { top: number; onGo: (q: QuestId) =>
                   {got ? (
                     <Text style={s.got}>Đã nhận</Text>
                   ) : have >= q.goal ? (
-                    <Btn label={busy === q.id ? '…' : `Nhận +${q.reward}`} small onPress={() => void claimW(q.id)} disabled={busy !== null} />
+                    <Btn label={busy === q.id ? '…' : `Tuỳ hỷ +${q.reward}`} small onPress={() => void claimW(q.id)} disabled={busy !== null} />
                   ) : (
                     <Text style={s.got}>{`${have}/${q.goal}`}</Text>
                   )}

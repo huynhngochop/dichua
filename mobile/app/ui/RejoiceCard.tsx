@@ -31,7 +31,7 @@ export function RejoiceCard({ open, temple, deeds, first, onClose }: { open: boo
             </View>
           ) : null}
           <Text style={s.quote}>{`“${teaching}”`}</Text>
-          {first ? <Text style={[k.muted, { textAlign: 'center' }]}>Mỗi ngày có 3 việc lành gợi ý trong tab Nhiệm vụ. Rằm, mùng một app sẽ nhắc bạn.</Text> : null}
+          {first ? <Text style={[k.muted, { textAlign: 'center' }]}>Mỗi ngày có 3 việc lành gợi ý trong tab Việc lành. Rằm, mùng một app sẽ nhắc bạn.</Text> : null}
           <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
             <View style={{ flex: 1 }}>
               <Btn label="Chia sẻ" kind="ghost" onPress={share} />

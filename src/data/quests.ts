@@ -64,7 +64,7 @@ export interface WeeklyQuest {
 
 export const WEEKLY: WeeklyQuest[] = [
   { id: 'w-temples', name: 'Viếng 3 ngôi chùa khác nhau', hint: 'Trong tuần này, thăm 3 chùa khác nhau.', reward: 80, goal: 3 },
-  { id: 'w-days', name: 'Làm nhiệm vụ 5 ngày', hint: 'Nhận thưởng nhiệm vụ ngày trong 5 ngày của tuần.', reward: 100, goal: 5 },
+  { id: 'w-days', name: 'Làm việc lành 5 ngày', hint: 'Hoàn thành việc lành trong 5 ngày của tuần.', reward: 100, goal: 5 },
   { id: 'w-meditate', name: 'Ngồi thiền 3 ngày', hint: 'Hoàn thành "Ngồi thiền 5 phút" trong 3 ngày.', reward: 80, goal: 3 },
 ];
 export const weeklyById = new Map(WEEKLY.map((q) => [q.id, q]));

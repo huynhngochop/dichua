@@ -78,15 +78,15 @@ export const CATALOG: CatalogItem[] = [
 
   // Đồ bày am thất (mua một lần, đặt vào ô tương ứng)
   { id: 'am-ban-tho', category: 'decor', name: 'Bàn thờ gỗ', desc: 'Bàn thờ gỗ mộc với tượng Phật ngồi nhỏ.', price: 0, color: 0x7a4a2a, consumable: false, free: true, slot: 'altar' },
-  { id: 'am-ban-tho-son', category: 'decor', name: 'Bàn thờ sơn son thếp vàng', desc: 'Bàn thờ sơn son, tượng Phật thếp vàng.', price: 400, color: 0xa83a2a, consumable: false, slot: 'altar' },
-  { id: 'am-lu-huong', category: 'decor', name: 'Lư hương đồng', desc: 'Lư hương đồng ba chân đặt trước sân.', price: 80, color: 0x9a7a3a, consumable: false, slot: 'censer' },
-  { id: 'am-chuong-dong', category: 'decor', name: 'Chuông đồng nhỏ', desc: 'Quả chuông treo dưới giá gỗ, thỉnh mỗi sáng.', price: 150, color: 0xb08a3a, consumable: false, slot: 'bell' },
-  { id: 'am-ho-sen', category: 'decor', name: 'Hồ sen', desc: 'Hồ nước nhỏ với lá sen và hoa sen hồng.', price: 220, color: 0x4a8a6a, consumable: false, slot: 'pond' },
-  { id: 'am-cay-bo-de', category: 'decor', name: 'Cây bồ đề', desc: 'Cây bồ đề tán rộng che mát am.', price: 200, color: 0x4a7a3a, consumable: false, slot: 'tree' },
-  { id: 'am-cay-thong', category: 'decor', name: 'Cây thông', desc: 'Thông xanh dáng thẳng, gió reo.', price: 160, color: 0x3a5a3a, consumable: false, slot: 'tree' },
-  { id: 'am-den-da', category: 'decor', name: 'Đèn đá', desc: 'Trụ đèn đá thắp lúc chiều tà.', price: 100, color: 0x9a9a90, consumable: false, slot: 'lamp' },
-  { id: 'am-non-bo', category: 'decor', name: 'Hòn non bộ', desc: 'Núi đá nhỏ có thác nước.', price: 180, color: 0x7a7a70, consumable: false, slot: 'garden' },
-  { id: 'am-bonsai', category: 'decor', name: 'Chậu bonsai', desc: 'Cây cảnh dáng trực, đặt trên đôn sứ.', price: 120, color: 0x5a7a3a, consumable: false, slot: 'garden' },
+  { id: 'am-ban-tho-son', category: 'decor', name: 'Bàn thờ sơn son thếp vàng', desc: 'Bàn thờ sơn son, tượng Phật thếp vàng.', price: 1400, color: 0xa83a2a, consumable: false, slot: 'altar' },
+  { id: 'am-lu-huong', category: 'decor', name: 'Lư hương đồng', desc: 'Lư hương đồng ba chân đặt trước sân.', price: 280, color: 0x9a7a3a, consumable: false, slot: 'censer' },
+  { id: 'am-chuong-dong', category: 'decor', name: 'Chuông đồng nhỏ', desc: 'Quả chuông treo dưới giá gỗ, thỉnh mỗi sáng.', price: 520, color: 0xb08a3a, consumable: false, slot: 'bell' },
+  { id: 'am-ho-sen', category: 'decor', name: 'Hồ sen', desc: 'Hồ nước nhỏ với lá sen và hoa sen hồng.', price: 780, color: 0x4a8a6a, consumable: false, slot: 'pond' },
+  { id: 'am-cay-bo-de', category: 'decor', name: 'Cây bồ đề', desc: 'Cây bồ đề tán rộng che mát am.', price: 700, color: 0x4a7a3a, consumable: false, slot: 'tree' },
+  { id: 'am-cay-thong', category: 'decor', name: 'Cây thông', desc: 'Thông xanh dáng thẳng, gió reo.', price: 560, color: 0x3a5a3a, consumable: false, slot: 'tree' },
+  { id: 'am-den-da', category: 'decor', name: 'Đèn đá', desc: 'Trụ đèn đá thắp lúc chiều tà.', price: 350, color: 0x9a9a90, consumable: false, slot: 'lamp' },
+  { id: 'am-non-bo', category: 'decor', name: 'Hòn non bộ', desc: 'Núi đá nhỏ có thác nước.', price: 630, color: 0x7a7a70, consumable: false, slot: 'garden' },
+  { id: 'am-bonsai', category: 'decor', name: 'Chậu bonsai', desc: 'Cây cảnh dáng trực, đặt trên đôn sứ.', price: 420, color: 0x5a7a3a, consumable: false, slot: 'garden' },
 
   // Trang phục
   { id: 'thuong-phuc', category: 'outfit', name: 'Thường phục trắng', desc: 'Áo trắng, quần sẫm — trang phục lịch sự đi chùa.', price: 0, color: 0xf2efe6, consumable: false, free: true, sect: null,
@@ -135,5 +135,6 @@ export const CATEGORY_LABEL: Record<ItemCategory, string> = {
 };
 
 /** Điểm tặng mỗi ngày và lần đầu. */
-export const DAILY_GIFT = 100;
+/** Quà mỗi ngày nhỏ: Liên Hoa chủ yếu đến từ việc lành (nhiệm vụ), không phải chỉ mở app. */
+export const DAILY_GIFT = 35;
 export const WELCOME_GIFT = 300;

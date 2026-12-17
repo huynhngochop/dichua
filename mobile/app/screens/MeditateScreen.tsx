@@ -96,7 +96,7 @@ export function MeditateScreen({ sect, onClose, insets }: { sect: string; onClos
     setRunning(false);
     if (complete) {
       sfx.bell();
-      toast(total >= 300 ? 'Viên mãn buổi thiền. Nhiệm vụ thiền đã hoàn thành.' : 'Viên mãn buổi thiền.');
+      toast(total >= 300 ? 'Viên mãn buổi thiền. Đã xong việc lành ngồi thiền.' : 'Viên mãn buổi thiền.');
     }
   }
 

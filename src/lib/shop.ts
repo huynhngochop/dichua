@@ -208,7 +208,7 @@ export async function claimQuest(id: QuestId): Promise<QuestResult> {
     const d = load() ?? { balance: 0, lastDaily: null, inv: {}, avatar: null, donated: {} };
     const day = today();
     if (d.quests?.day !== day) d.quests = { day, ids: [] };
-    if (d.quests.ids.includes(id)) demoErr('Bạn đã nhận thưởng nhiệm vụ này hôm nay');
+    if (d.quests.ids.includes(id)) demoErr('Việc lành này hôm nay đã được tuỳ hỷ');
     if (d.quests.ids.length >= DAILY_LIMIT) demoErr(`Mỗi ngày nhận tối đa ${DAILY_LIMIT} nhiệm vụ`);
     d.quests.ids.push(id);
     const st = d.streak ?? { current: 0, best: 0, last: null };
@@ -282,7 +282,7 @@ export async function claimWeekly(id: WeeklyId): Promise<{ balance: number; rewa
   if (!q) throw new Error('Nhiệm vụ không tồn tại');
   if (isDemo) {
     const st = await getWeeklyState();
-    if (st.claimed.includes(id)) demoErr('Bạn đã nhận thưởng nhiệm vụ tuần này');
+    if (st.claimed.includes(id)) demoErr('Việc lành tuần này đã được tuỳ hỷ');
     if ((st.progress[id] ?? 0) < q.goal) demoErr('Chưa hoàn thành nhiệm vụ tuần');
     const d = load() ?? demoErr('Hãy nhận quà Liên Hoa trước');
     if (d.weekly?.week !== st.week) d.weekly = { week: st.week, ids: [] };

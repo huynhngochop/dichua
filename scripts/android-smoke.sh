@@ -178,7 +178,7 @@ if alive; then
   step "Đang ở bản đồ" "tap_ui '^Cửa hàng[|]' 20" 3
   shot 21-man-lon-cua-hang
   step "Back ở cửa hàng ⇒ về tab Chùa" "adb shell input keyevent 4" 3
-  step "Tab Nhiệm vụ" "tap_ui '^Nhiệm vụ[|]' 20" 3
+  step "Tab Việc lành" "tap_ui '^Việc lành[|]' 20" 3
   shot 22-man-lon-nhiem-vu
   step "Back ⇒ về tab Chùa" "adb shell input keyevent 4" 3
   step "Tab Cá nhân" "tap_ui '^Cá nhân[|]' 20" 3

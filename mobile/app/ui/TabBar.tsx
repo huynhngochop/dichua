@@ -5,7 +5,7 @@ export type Tab = 'chua' | 'nhiemvu' | 'cuahang' | 'canhan';
 
 const TABS: { id: Tab; label: string; glyph: string }[] = [
   { id: 'chua', label: 'Chùa', glyph: 'map' },
-  { id: 'nhiemvu', label: 'Nhiệm vụ', glyph: '✦' },
+  { id: 'nhiemvu', label: 'Việc lành', glyph: '✦' },
   { id: 'cuahang', label: 'Cửa hàng', glyph: '❀' },
   { id: 'canhan', label: 'Cá nhân', glyph: 'person' },
 ];

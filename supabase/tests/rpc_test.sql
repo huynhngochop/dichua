@@ -8,11 +8,11 @@ select 'profiles' as check, count(*) from public.profiles;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
 
--- Ví: quà chào mừng 300 + quà ngày 100 = 400; gọi lại trong ngày không cộng thêm
+-- Ví: quà chào mừng 300 + quà ngày 35 = 335; gọi lại trong ngày không cộng thêm
 select 'claim1' as check, public.claim_daily();
 select 'claim2' as check, public.claim_daily();
 
--- Mua: chuỗi bồ đề 120, 3 bó sen 60 ⇒ còn 220
+-- Mua: chuỗi bồ đề 120, 3 bó sen 60 ⇒ còn 155
 select 'buy beads' as check, public.buy_item('chuoi-bo-de', 1);
 select 'buy lotus' as check, public.buy_item('hoa-sen', 3);
 
@@ -25,7 +25,7 @@ do $$ begin perform public.buy_item('chuoi-tram-huong', 1); raise exception 'FAI
 select 'use lotus' as check, public.use_item('hoa-sen', (select id from public.temples where slug = 'van-son'));
 select 'offerings' as check, kind, count(*) from public.offerings group by kind;
 
--- Phước sương 50 ⇒ ví 170; tổng của chùa 50
+-- Phước sương 50 ⇒ ví 105; tổng của chùa 50
 select 'donate' as check, public.donate((select id from public.temples where slug = 'van-son'), 50);
 do $$ begin perform public.donate((select id from public.temples where slug = 'van-son'), 999999); raise exception 'FAIL'; exception when sqlstate 'P0001' then raise notice 'ok: chặn số điểm quá lớn'; end $$;
 

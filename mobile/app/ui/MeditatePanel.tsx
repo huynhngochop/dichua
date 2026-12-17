@@ -78,7 +78,7 @@ export function MeditatePanel({ onClose, onRunning }: { onClose: () => void; onR
     setRunning(false);
     sfx.bell();
     if (advanced) toast(course.index + 1 >= MEDITATION_COURSE.length ? 'Viên mãn lộ trình thiền 7 ngày. Tùy hỷ!' : `Xong ngày ${course.index + 1} lộ trình thiền. Mai gặp lại ở bài kế tiếp.`);
-    else if (complete) toast(total >= 300 ? 'Viên mãn buổi thiền. Nhiệm vụ thiền đã hoàn thành.' : 'Viên mãn buổi thiền.');
+    else if (complete) toast(total >= 300 ? 'Viên mãn buổi thiền. Đã xong việc lành ngồi thiền.' : 'Viên mãn buổi thiền.');
   }
 
   const start = () => {

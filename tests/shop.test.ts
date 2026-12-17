@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CATALOG } from '../src/data/catalog.ts';
+import { CATALOG, DAILY_GIFT, WELCOME_GIFT } from '../src/data/catalog.ts';
+import { readdirSync } from 'node:fs';
 import { lookOf, randomPilgrim, sanitizeAvatar } from '../src/sim/avatar.ts';
 import { createRng } from '../src/lib/rng.ts';
 import { LAY_PERIOD, poseJoints } from '../src/sim/pose.ts';
@@ -78,4 +79,11 @@ test('nghi thức: mỗi tông có ≥ 3 bài, câu không rỗng, có chuông k
     }
   }
   assert.equal(Object.keys(RITUALS).length, 5);
+});
+
+test('quà mỗi ngày / chào mừng khớp với claim_daily mới nhất ở server', () => {
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const last = readdirSync(dir).sort().reverse().map((f) => readFileSync(new URL(f, dir), 'utf8')).find((s) => s.includes('function public.claim_daily'))!;
+  assert.ok(last.includes(`v_gift := ${DAILY_GIFT};`), 'sửa DAILY_GIFT thì thêm migration claim_daily');
+  assert.ok(last.includes(`values (v_uid, ${WELCOME_GIFT})`), 'quà chào mừng');
 });

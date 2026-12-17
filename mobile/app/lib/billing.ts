@@ -27,6 +27,8 @@ export interface StoreProduct {
 }
 
 const KEY = 'dichua:ent';
+/** Bản 1.0 chỉ bán Gỡ quảng cáo; gói hội viên chưa có đủ quyền lợi đáng trả theo tháng ⇒ tắt (bật khi có). */
+const MEMBERSHIP_ON = false;
 const listeners = new Set<(e: Entitlements) => void>();
 let ent: Entitlements = read();
 let started: Promise<boolean> | null = null;
@@ -111,7 +113,7 @@ export async function loadProducts(): Promise<StoreProduct[]> {
       const r = (await iap.fetchProducts({ skus: [IAP_REMOVE_ADS], type: 'in-app' })) ?? [];
       for (const p of r) out.push({ id: p.id, kind: 'in-app', title: p.title, price: p.displayPrice });
     }
-    if (IAP_MEMBER) {
+    if (IAP_MEMBER && MEMBERSHIP_ON) {
       const r = (await iap.fetchProducts({ skus: [IAP_MEMBER], type: 'subs' })) ?? [];
       for (const p of r) {
         const offer = 'subscriptionOffers' in p ? p.subscriptionOffers?.[0] : undefined;
