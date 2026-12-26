@@ -1,7 +1,7 @@
 import './styles.css';
 import { getUser, initAuth, onAuth, signOut, takeAfterLogin } from './lib/auth';
 import { createClient } from '@supabase/supabase-js';
-import { isDemo, setSupabase } from './lib/supabase';
+import { isDemo, setSupabase, DB_SCHEMA } from './lib/supabase';
 import { navigate, render } from './router';
 import { h, icon } from './ui/dom';
 import { setSound, soundOn } from './lib/audio';
@@ -12,6 +12,7 @@ const sbKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 if (sbUrl && sbKey) {
   setSupabase(
     createClient(sbUrl, sbKey, {
+      db: { schema: DB_SCHEMA },
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
       realtime: { params: { eventsPerSecond: 5 } },
     }),

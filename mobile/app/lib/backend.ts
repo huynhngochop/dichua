@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
-import { setSupabase } from '../../../src/lib/supabase';
+import { DB_SCHEMA, setSupabase } from '../../../src/lib/supabase';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env';
 import { kv } from './storage';
 
@@ -11,6 +11,7 @@ import { kv } from './storage';
 if (SUPABASE_URL && SUPABASE_ANON_KEY) {
   setSupabase(
     createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      db: { schema: DB_SCHEMA },
       auth: { storage: kv, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       realtime: { params: { eventsPerSecond: 5 } },
     }),

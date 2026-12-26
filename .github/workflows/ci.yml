@@ -67,3 +67,12 @@ jobs:
             echo "== $f"
             psql -v ON_ERROR_STOP=1 -q -f "$f"
           done
+      - name: Bản triển khai nam-core (schema dichua, chung project với app khác)
+        run: |
+          set -e
+          node scripts/namcore-sql.mjs --test
+          psql -q -c "create database namcore"
+          for f in supabase/tests/00_supabase_shim.sql supabase/tests/00_namcore_shim.sql build/namcore/dichua.sql build/namcore/rpc_test.sql; do
+            echo "== $f"
+            PGDATABASE=namcore psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done

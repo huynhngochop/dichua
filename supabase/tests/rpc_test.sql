@@ -94,3 +94,28 @@ do $$ begin if (select count(*) from public.prayers) <> 0 then raise exception '
 do $$ begin if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'prayers') then raise exception 'FAIL: lời nguyện còn phát realtime'; end if; end $$;
 reset role;
 do $$ begin if (select count(*) from public.app_events) <> 2 then raise exception 'FAIL: số sự kiện'; end if; end $$;
+
+-- Ghi danh theo app (project dùng chung nhiều app): người đăng ký app khác KHÔNG thành người dùng Đi Chùa
+insert into core.apps (id, name) values ('app-khac', 'App khác') on conflict do nothing;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('33333333-3333-3333-3333-333333333333', 'khac@example.com', '{}'),
+  ('44444444-4444-4444-4444-444444444444', 'dc@example.com', '{"app":"dichua","full_name":"Chùa Viên"}');
+do $$ begin
+  if exists (select 1 from core.app_users where user_id = '33333333-3333-3333-3333-333333333333')
+     or exists (select 1 from public.profiles where id = '33333333-3333-3333-3333-333333333333') then
+    raise exception 'FAIL: người dùng app khác bị ghi danh Đi Chùa';
+  end if;
+  if not exists (select 1 from core.app_users where user_id = '44444444-4444-4444-4444-444444444444' and app_id = 'dichua') then
+    raise exception 'FAIL: đăng ký từ Đi Chùa chưa được ghi danh';
+  end if;
+  raise notice 'ok: ghi danh đúng app';
+end $$;
+-- người của app khác mở Đi Chùa lần đầu ⇒ tự ghi danh, thấy đúng dòng của mình
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+select 'register' as check, public.register_member();
+select 'my app rows' as check, count(*) from core.app_users;
+reset role;
+do $$ begin
+  if not exists (select 1 from public.profiles where id = '33333333-3333-3333-3333-333333333333') then raise exception 'FAIL: register_member không tạo hồ sơ'; end if;
+end $$;

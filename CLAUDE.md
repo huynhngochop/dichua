@@ -11,6 +11,13 @@ Site đi chùa online 3D: Vite + TypeScript + three.js (không framework UI) + S
 - `node scripts/gen-demo.mjs` — sinh lại `src/data/demo.ts` sau khi sửa `supabase/seed.sql`
 - `node --experimental-strip-types scripts/gen-shop-seed.mjs` — sinh lại `supabase/seed_shop.sql` sau khi sửa `src/data/catalog.ts`
 - CI job `database` chạy migration + seed + `supabase/tests/rpc_test.sql` trên Postgres thật
+- Máy chủ: project Supabase dùng chung **nam-core** (Singapore, nhiều app). Dữ liệu Đi Chùa ở schema riêng `dichua`
+  (client: `db: { schema: DB_SCHEMA }` trong `src/lib/supabase.ts`). Migration vẫn viết theo `public.*`;
+  `node scripts/namcore-sql.mjs [--since <version>] [--test]` đổi sang `dichua.*` để triển khai (CI chạy thử cả bản này).
+  Version đã chạy ghi ở `dichua.schema_versions` — không dùng `supabase db push` (lịch sử migration của nam-core thuộc repo nam-app).
+- Tài khoản đăng nhập (auth.users) dùng chung giữa các app; người dùng Đi Chùa = có dòng `core.app_users` (app_id `dichua`).
+  Đăng ký từ app gửi metadata `app: 'dichua'`; người đã có tài khoản được ghi danh qua RPC `register_member()` khi đăng nhập.
+  Không tạo trigger/bảng ngoài schema `dichua` ngoài `core.app_users`; không đụng dữ liệu app khác.
 - Phụ thuộc khoá bằng `package-lock.json` (gốc + `mobile/`), CI dùng `npm ci`. Thêm/đổi thư viện ⇒ chạy `npm install` để cập nhật lock rồi commit cả lock. App: CI chỉ `expo install --check`, không tự sửa phiên bản.
 - Bản release Android: R8 + shrinkResources (`scripts/android-release-props.mjs`), luật giữ lớp ở `mobile/proguard-extra.pro`; CI ra cả APK (cài thử) và AAB (Google Play), `versionCode` = số lần chạy workflow.
 

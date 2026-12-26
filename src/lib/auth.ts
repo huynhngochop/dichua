@@ -19,8 +19,28 @@ export async function initAuth(): Promise<AppUser | null> {
   }
   const { data } = await supabase!.auth.getSession();
   current = toUser(data.session?.user);
-  supabase!.auth.onAuthStateChange((_e, session) => emit(toUser(session?.user)));
+  if (current) ensureMember(current.id);
+  supabase!.auth.onAuthStateChange((_e, session) => {
+    const u = toUser(session?.user);
+    if (u) ensureMember(u.id);
+    emit(u);
+  });
   return current;
+}
+
+/**
+ * Tài khoản Supabase dùng chung giữa các app của nam-core; người dùng Đi Chùa là người đã ghi danh
+ * (core.app_users app_id = 'dichua' + hồ sơ Đi Chùa). Đăng ký mới từ app này tự ghi danh (metadata app);
+ * người đã có tài khoản từ app khác hoặc đăng nhập Google được ghi danh ở lần mở đầu tiên.
+ */
+const APP_META = { app: 'dichua' } as const;
+let joined: string | null = null;
+function ensureMember(uid: string): void {
+  if (joined === uid) return;
+  joined = uid;
+  void supabase!.rpc('register_member').then(({ error }) => {
+    if (error) joined = null; // thử lại lần đăng nhập / mở app sau
+  });
 }
 
 function toUser(u: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null | undefined): AppUser | null {
@@ -53,7 +73,7 @@ export function takeAfterLogin(): string | null {
 }
 
 export async function signInWithEmail(email: string, next: string): Promise<void> {
-  const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo(next) } });
+  const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo(next), data: APP_META } });
   if (error) throw error;
 }
 
@@ -64,7 +84,7 @@ export async function signInWithGoogle(next: string): Promise<void> {
 
 /** Gửi mã đăng nhập 6 số qua email (dùng cho app di động — không cần mở link). */
 export async function sendEmailCode(email: string): Promise<void> {
-  const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+  const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: APP_META } });
   if (error) throw error;
 }
 
