@@ -13,12 +13,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
       - name: Ngân sách dung lượng
         run: npm run size
+
+  mobile:
+    # App di động (Expo + expo-gl + three.js) dùng chung code dựng cảnh ở src/
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Phiên bản thư viện khớp Expo SDK (chỉ kiểm, không tự sửa)
+        run: npx expo install --check
+      - run: npx tsc --noEmit
+      - name: Phiên bản gói Expo (để dò lệch phiên bản)
+        run: npm ls expo expo-asset expo-audio expo-file-system expo-keep-awake --depth=2 || true
+      - name: Gộp bundle Android (kiểm Metro đọc được code dùng chung)
+        run: npx expo export --platform android --output-dir dist
+      - name: Ngân sách dung lượng bundle
+        run: node ../scripts/mobile-size.mjs dist
 
   database:
     # Chạy migration + seed + kịch bản RPC (ví, mua, phước sương, RLS) trên Postgres thật
@@ -45,4 +66,13 @@ jobs:
           for f in supabase/tests/00_supabase_shim.sql supabase/migrations/*.sql supabase/seed.sql supabase/seed_shop.sql supabase/tests/rpc_test.sql; do
             echo "== $f"
             psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+      - name: Bản triển khai nam-core (schema dichua, chung project với app khác)
+        run: |
+          set -e
+          node scripts/namcore-sql.mjs --test
+          psql -q -c "create database namcore"
+          for f in supabase/tests/00_supabase_shim.sql supabase/tests/00_namcore_shim.sql build/namcore/dichua.sql build/namcore/rpc_test.sql; do
+            echo "== $f"
+            PGDATABASE=namcore psql -v ON_ERROR_STOP=1 -q -f "$f"
           done

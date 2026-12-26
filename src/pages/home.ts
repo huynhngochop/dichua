@@ -19,7 +19,7 @@ const home: Page = async (el) => {
   const { temple, sect } = top;
   await nextFrame();
   const { createTempleScene } = await import('../three/templeScene');
-  const scene = createTempleScene(s.engine, { ...temple, style: sect.style }, 'inside');
+  const scene = await createTempleScene(s.engine, { ...temple, style: sect.style }, 'inside');
 
   // Camera đung đưa nhẹ như người đứng ngắm (không tự xoay qua tượng)
   const c = s.engine.controls;

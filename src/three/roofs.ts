@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { curvedHipRoof, curvedPolyRoof, eaveHornCurve, lathe, type RoofSurface } from './geo';
+import { curvedHipRoof, curvedPolyRoof, eaveHornCurve, lathe, taperTube, type RoofSurface } from './geo';
 import { box, cone, cyl, mesh, sph, tube, type BuildCtx } from './ctx';
 
 export type Ornament = 'dragons' | 'naga' | 'bowl' | 'spire' | 'lotus' | 'none';
@@ -68,7 +68,7 @@ function finishRoof(parent: THREE.Object3D, ctx: BuildCtx, s: RoofSurface, o: Ro
     const corner = s.eave[s.cornerIdx[i]];
     if (hs > 0) {
       const horn = eaveHornCurve(corner, hs, o.hornVertical ?? 1);
-      mesh(g, tube(horn, low ? 0.1 : 0.085, low ? 6 : 16, low ? 4 : 6), o.ornament === 'naga' ? goldMat : edgeMat);
+      mesh(g, taperTube(horn, (low ? 0.12 : 0.11) * Math.max(0.8, hs), 0.025, low ? 6 : 16, low ? 4 : 6), o.ornament === 'naga' ? goldMat : edgeMat);
       if (!low && o.ornament === 'naga') {
         const tip = horn.getPoint(1);
         mesh(g, sph(0.13, 8, 6), goldMat, tip.x, tip.y, tip.z);

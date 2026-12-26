@@ -25,7 +25,7 @@ export interface Temple {
   donation_total?: number;
 }
 
-export type OfferingKind = 'incense' | 'flower' | 'fruit' | 'lamp' | 'bell';
+export type OfferingKind = 'incense' | 'flower' | 'fruit' | 'lamp' | 'bell' | 'votive';
 
 export interface Prayer {
   id: number;

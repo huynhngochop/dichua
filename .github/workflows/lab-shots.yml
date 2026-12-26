@@ -1,0 +1,47 @@
+name: Ảnh thử hình
+
+# Chụp tượng, chánh điện, tư thế người bằng Chromium không màn hình (vài phút, không cần máy ảo Android).
+# Ảnh lưu ở nhánh ci-lab để xem lại bằng git.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['redesign/**']
+    paths: ['src/**', 'lab.html', 'scripts/lab-shots.mjs', '.github/workflows/lab-shots.yml']
+
+permissions:
+  contents: write # đẩy ảnh lên nhánh ci-lab
+
+concurrency:
+  group: lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Chromium cho bài chụp (không ghi vào package.json)
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.0 && npx playwright install --with-deps chromium
+      - name: Chụp
+        run: |
+          npx vite --port 5174 --strictPort > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:5174/lab.html > /dev/null && break; sleep 1; done
+          node scripts/lab-shots.mjs lab-shots
+      - name: Lưu ảnh vào nhánh ci-lab
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/shots && cp lab-shots/* /tmp/shots/ 2>/dev/null || true
+          cd /tmp/shots
+          printf "Ảnh thử hình — %s (%s)\n" "$GITHUB_SHA" "$GITHUB_REF_NAME" > README.md
+          git init -q && git checkout -q -b ci-lab
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Ảnh thử hình ${GITHUB_SHA::7}"
+          git push -fq "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-lab

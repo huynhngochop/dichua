@@ -1,5 +1,6 @@
 import { isDemo, supabase } from './supabase';
 import { getUser } from './auth';
+import { config } from './config';
 import { DEMO_SECTS, DEMO_TEMPLES } from '../data/demo';
 import type { OfferingKind, Prayer, Sect, Temple } from '../types';
 
@@ -113,33 +114,39 @@ export async function offer(templeId: string, kind: OfferingKind): Promise<void>
   if (error) throw error;
 }
 
+/**
+ * Lời nguyện luôn riêng tư: chỉ chủ lời nguyện đọc lại được. Server chặn cứng
+ * (RLS chỉ cho xem của mình, ràng buộc prayers_private, không phát realtime) — migration 20261217.
+ */
 export async function getPrayers(templeId: string, limit = 30): Promise<Prayer[]> {
   if (isDemo) return demo().prayers.filter((p) => p.temple_id === templeId).slice(0, limit);
+  const me = getUser();
+  if (!me) return [];
   const { data, error } = await supabase!
     .from('prayers')
     .select('id,temple_id,display_name,content,created_at')
     .eq('temple_id', templeId)
-    .eq('is_public', true)
+    .eq('user_id', me.id)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) throw error;
   return data as Prayer[];
 }
 
-export async function addPrayer(templeId: string, content: string, isPublic: boolean): Promise<Prayer> {
+export async function addPrayer(templeId: string, content: string): Promise<Prayer> {
   const name = (getUser()?.name ?? 'Phật tử').slice(0, 40);
   const text = content.trim().slice(0, 280);
   if (isDemo) {
     const p: Prayer = { id: Date.now(), temple_id: templeId, display_name: name, content: text, created_at: new Date().toISOString() };
     const s = demo();
-    if (isPublic) s.prayers.unshift(p);
+    s.prayers.unshift(p); // demo: chỉ lưu trên máy này
     s.prayers = s.prayers.slice(0, 200);
     saveDemo(s);
     return p;
   }
   const { data, error } = await supabase!
     .from('prayers')
-    .insert({ temple_id: templeId, content: text, display_name: name, is_public: isPublic })
+    .insert({ temple_id: templeId, content: text, display_name: name, is_public: false })
     .select('id,temple_id,display_name,content,created_at')
     .single();
   if (error) throw error;
@@ -166,7 +173,6 @@ export interface PeerState {
 export interface LiveHandlers {
   onPresence(count: number): void;
   onOffering(kind: OfferingKind, mine: boolean): void;
-  onPrayer(p: Prayer): void;
   onDonation?(amount: number, mine: boolean): void;
   /** Người chơi khác vào / đổi nhân vật. */
   onPeer?(id: string, name: string, avatar: unknown): void;
@@ -182,12 +188,14 @@ export interface LiveRoom {
 }
 
 export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = null): LiveRoom {
-  if (isDemo) {
+  // Thấy người chơi thật khác = tương tác nhiều người qua máy chủ (game G1, cần giấy phép) ⇒ tắt theo cờ từ xa
+  if (isDemo || !config().livePeers) {
     h.onPresence(1);
     return { leave: () => {}, move: () => {}, setAvatar: () => {} };
   }
   const me = getUser();
-  const myKey = me?.id ?? crypto.randomUUID();
+  // app di động (Hermes) không có crypto.randomUUID ⇒ khoá ngẫu nhiên đủ dùng cho presence
+  const myKey = me?.id ?? 'guest-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
   let look = avatar;
   const ch = supabase!.channel('temple:' + templeId, { config: { presence: { key: myKey }, broadcast: { self: false } } });
   const known = new Set<string>();
@@ -214,10 +222,6 @@ export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = 
       const row = p.new as { kind: OfferingKind; user_id: string };
       h.onOffering(row.kind, row.user_id === me?.id);
     })
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'prayers', filter: `temple_id=eq.${templeId}` }, (p) => {
-      const row = p.new as Prayer & { is_public: boolean; user_id: string };
-      if (row.is_public && row.user_id !== me?.id) h.onPrayer(row);
-    })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'donations', filter: `temple_id=eq.${templeId}` }, (p) => {
       const row = p.new as { amount: number; user_id: string };
       h.onDonation?.(row.amount, row.user_id === me?.id);
@@ -228,7 +232,7 @@ export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = 
 
   let last = 0;
   let pending: PeerState | null = null;
-  let timer = 0;
+  let timer: ReturnType<typeof setTimeout> | 0 = 0;
   const flush = () => {
     timer = 0;
     if (!pending) return;
@@ -238,14 +242,14 @@ export function joinTemple(templeId: string, h: LiveHandlers, avatar: unknown = 
   };
   return {
     leave: () => {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       void supabase!.removeChannel(ch);
     },
     move: (st) => {
       pending = { x: +st.x.toFixed(2), z: +st.z.toFixed(2), yaw: +st.yaw.toFixed(2), pose: st.pose };
       const wait = 250 - (performance.now() - last);
       if (wait <= 0) flush();
-      else if (!timer) timer = window.setTimeout(flush, wait);
+      else if (!timer) timer = setTimeout(flush, wait);
     },
     setAvatar: (a) => {
       look = a;

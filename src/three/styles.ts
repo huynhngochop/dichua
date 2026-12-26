@@ -5,7 +5,7 @@
 export type HallKind = 'pagoda' | 'khmer' | 'octagon' | 'tibetan';
 export type GateKind = 'tamquan' | 'khmer' | 'zen' | 'tibetan';
 export type TowerKind = 'pagoda' | 'chedi' | 'stupa' | 'none';
-export type TreeKind = 'bodhi' | 'palm' | 'pine' | 'bamboo' | 'cypress' | 'frangipani';
+export type TreeKind = 'bodhi' | 'banyan' | 'palm' | 'pine' | 'bamboo' | 'cypress' | 'frangipani' | 'shrub';
 export type StatueKind = 'mahayana' | 'theravada' | 'zen' | 'vajra';
 export type Extra = 'guanyin' | 'naga' | 'stupas' | 'flags' | 'wheels' | 'rocks' | 'bodhi' | 'bowl';
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Pose } from '../sim/agents';
 import type { Avatar } from '../sim/avatar';
 import type { PeopleView } from './people';
+import { GLB_URLS } from './glbConfig';
 
 /**
  * Chỗ cắm model người thật (.glb, ví dụ Ready Player Me / Mixamo).
@@ -12,10 +13,7 @@ import type { PeopleView } from './people';
  * nén bằng gltf-transform (meshopt/draco) và ≤ 2 MB mỗi file.
  * GLTFLoader chỉ được tải khi có cấu hình ⇒ bản mặc định không tốn thêm byte nào.
  */
-export const GLB_URLS = {
-  male: import.meta.env.VITE_AVATAR_MALE_GLB as string | undefined,
-  female: import.meta.env.VITE_AVATAR_FEMALE_GLB as string | undefined,
-};
+export { GLB_URLS };
 export const hasGlb = () => !!(GLB_URLS.male && GLB_URLS.female);
 
 interface Template {
@@ -64,8 +62,9 @@ export async function createGlbPeople(scene: THREE.Scene, shadows: boolean): Pro
     scene.add(obj);
     const mixer = new THREE.AnimationMixer(obj);
     const actions: Inst['actions'] = {};
-    for (const p of ['idle', 'walk', 'bow', 'kneel', 'sit', 'offer'] as Pose[]) {
-      const clip = THREE.AnimationClip.findByName(tpl.clips, p) ?? (p === 'offer' ? THREE.AnimationClip.findByName(tpl.clips, 'bow') : undefined);
+    for (const p of ['idle', 'walk', 'bow', 'kneel', 'chant', 'sit', 'offer', 'sweep', 'scoop'] as Pose[]) {
+      const fb = p === 'offer' ? 'bow' : p === 'chant' ? 'kneel' : undefined;
+      const clip = THREE.AnimationClip.findByName(tpl.clips, p) ?? (fb ? THREE.AnimationClip.findByName(tpl.clips, fb) : undefined);
       if (clip) actions[p] = mixer.clipAction(clip);
     }
     const inst: Inst = { obj, mixer, actions, look: a };

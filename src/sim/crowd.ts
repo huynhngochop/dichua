@@ -1,4 +1,5 @@
 import { goTo, makeAgent, setPose, stepAgents, type Agent } from './agents';
+import { LAY_PERIOD } from './pose';
 import type { NavGrid } from './navgrid';
 import type { Spot } from './navrec';
 import type { Rng } from '../lib/rng';
@@ -80,18 +81,42 @@ export class Crowd {
     return s;
   }
 
+  /**
+   * Giờ công phu: khách đang rảnh (không đi, không giữ chỗ) vào ngồi bồ đoàn hoặc đứng chắp tay tại chỗ `secs` giây.
+   * Trả về số người tham gia.
+   */
+  ceremony(secs: number): number {
+    let n = 0;
+    // chừa lại 2 bồ đoàn để người chơi luôn ngồi cùng được; ai không có chỗ thì đứng lễ tại chỗ
+    let seats = Math.max(0, this.free('cushion').length - 2);
+    for (const a of this.agents) {
+      if (a.kind !== 'npc') continue;
+      const b = this.brains.get(a.id);
+      if (!b || a.pose === 'walk' || b.held) continue;
+      if (seats-- > 0) b.tasks.unshift({ k: 'pose', pose: 'sit', secs }, { k: 'pose', pose: 'bow', secs: 0 });
+      else b.tasks.unshift({ k: 'pose', pose: 'bow', secs: 6 });
+      b.wait = this.rng.range(0, 1.5);
+      n++;
+    }
+    return n;
+  }
+
   release(who: string): void {
     for (const s of this.spots) if (s.taken === who) s.taken = null;
   }
 
   update(dt: number): void {
     this.spawnT -= dt;
-    const npcs = this.agents.filter((a) => a.kind === 'npc').length;
+    let npcs = 0;
+    for (const a of this.agents) if (a.kind === 'npc') npcs++;
     if (npcs < this.max && this.spawnT <= 0) {
       const gate = this.spots.find((s) => s.kind === 'gate');
       if (gate) this.spawnAt(gate.x + this.rng.range(-1, 1), gate.z + this.rng.range(0, 2));
       this.spawnT = this.rng.range(4, 12);
     }
+    // Mỗi khung chỉ cho tối đa 2 người tính việc kế tiếp (có thể phải tìm đường A*): dàn đều công việc,
+    // không dồn nhiều lần tìm đường vào cùng một khung ⇒ không khựng hình.
+    let budget = 2;
     for (const a of this.agents) {
       if (a.kind !== 'npc') continue;
       const b = this.brains.get(a.id)!;
@@ -100,7 +125,7 @@ export class Crowd {
         b.wait -= dt;
         continue;
       }
-      this.next(a, b);
+      if (budget-- > 0) this.next(a, b);
     }
     stepAgents(this.agents, this.grid, dt);
     for (const x of this.dead.splice(0)) {
@@ -173,11 +198,11 @@ export class Crowd {
               if (spot.kind === 'offer') {
                 setPose(x, 'offer');
                 this.ev.act?.(x, 'incense');
-                b.tasks.unshift({ k: 'pose', pose: kneel ? 'kneel' : 'bow', secs: kneel ? 12.6 : 9.6 });
+                b.tasks.unshift({ k: 'pose', pose: kneel ? 'kneel' : 'bow', secs: kneel ? LAY_PERIOD * 3 : 9.6 }); // ba lạy / ba vái
                 b.wait = 3;
               } else {
                 setPose(x, kneel ? 'kneel' : 'bow');
-                b.wait = kneel ? 12.6 : 9.6;
+                b.wait = kneel ? LAY_PERIOD * 3 : 9.6;
               }
             },
           });
